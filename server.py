@@ -5630,7 +5630,7 @@ def _sched_should_run(tw_dt, last_ran_date, attempted_date=""):
 
 
 def _start_daily_schedule():
-    """每天（週一～五）22:00 台灣時間：GitHub 沒存到當天結果才備援分析；另跑三合一、遊牧民"""
+    """每天（週一～五）22:00 台灣時間：GitHub 沒存到當天結果才備援分析；另跑三合一（遊牧民已停用）"""
     import time as _time
 
     def _scheduler():
@@ -5668,13 +5668,7 @@ def _start_daily_schedule():
                         print("[排程] ✅ 三合一完成")
                     except Exception as e1:
                         print(f"[排程] ❌ 三合一錯誤: {e1}")
-                    # 🐎 遊牧民選股（自動加入追蹤清單）
-                    try:
-                        print("[排程] 🐎 啟動遊牧民選股...")
-                        _run_nomad_screen(user_token="default")
-                        print("[排程] ✅ 遊牧民完成")
-                    except Exception as e2:
-                        print(f"[排程] ❌ 遊牧民錯誤: {e2}")
+                    # 🐎 遊牧民選股：已停用（回測扣成本後是虧的；以前會自動加入追蹤清單）
                     _time.sleep(3600)
                 else:
                     _time.sleep(60)
@@ -7289,8 +7283,8 @@ def trinity_page():
 # 每天 22:00 自動執行，結果自動加入追蹤清單
 # ══════════════════════════════════════════════════════
 
-def _run_nomad_screen(user_token="default", max_stocks=0):
-    """遊牧民選股：五個條件全中，結果自動加入 watchlist"""
+def _run_nomad_screen(user_token="default", max_stocks=0, auto_add=False):
+    """遊牧民選股：五個條件全中（結果存 Supabase）；auto_add=True 才會加入追蹤清單（預設關閉）"""
     import time as _time
     print("[遊牧民] 開始掃描...")
 
@@ -7424,8 +7418,8 @@ def _run_nomad_screen(user_token="default", max_stocks=0):
     # 存入 Supabase
     _save_nomad_result(out)
 
-    # 自動加入追蹤清單
-    if results and user_token:
+    # 自動加入追蹤清單（已關閉：回測扣成本後是虧的，而且會觸發追蹤股提醒）
+    if auto_add and results and user_token:
         added = 0
         add_time = datetime.now().strftime("%Y/%m/%d %H:%M")
         for s in results:
