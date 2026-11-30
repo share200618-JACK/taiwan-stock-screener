@@ -1,6 +1,8 @@
 name: 分點追蹤（凱基台北）
 
 on:
+  repository_dispatch:            # 外部觸發（cron-job.org）：週一～五 20:05 送 branch-daily
+    types: [branch-daily]
   schedule:
     - cron: "5 12 * * 1-5"      # 台灣時間週一～週五 20:05：當天名單（資料還沒出來會每 15 分鐘再試，最多 5 次）
     - cron: "0 2 * * 6"         # 台灣時間週六 10:00：更新回測統計

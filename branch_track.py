@@ -616,8 +616,11 @@ def compose(day, picks, fu, mine, study=None, n_prev=None):
     return "\n".join(L)
 
 
-def run_daily(today=None, send=True, wait=True, fetch=None, quotes=None, prev=None, mine=None, study=None):
+def run_daily(today=None, send=True, wait=True, fetch=None, quotes=None, prev=None, mine=None, study=None, dedupe=False):
     today = today or today_tw()
+    if dedupe and ((load_store(f"branch_{BRANCH}") or {}).get("date") == today):
+        log(f"{today} 已經推過，跳過（避免排程重複觸發）")
+        return None
     fetch = fetch or (lambda d: fetch_branch(d, use_cache=False))
     br = None
     for k in range(5):
@@ -653,7 +656,7 @@ def main():
         run_study()
     else:
         day = os.environ.get("BT_DAY", "").strip()
-        run_daily(today=day or None, wait=not day)
+        run_daily(today=day or None, wait=not day, dedupe=not day)
 
 
 if __name__ == "__main__":

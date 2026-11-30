@@ -29,7 +29,10 @@ concurrency:
 jobs:
   screen:
     runs-on: ubuntu-latest
-    timeout-minutes: 300   # AI 分析＋左側選股補抓，FinMind 免費額度需較長時間
+    permissions:
+      contents: read
+      actions: write       # 跑完自動觸發 AI 2.0
+    timeout-minutes: 340   # AI 分析最多約 3.5 小時（含等 FinMind 額度）＋後面步驟
     env:
       PYTHONUNBUFFERED: "1"   # 紀錄即時輸出，時間戳才準（之前整批印出，看不出哪裡慢）
 
@@ -54,6 +57,8 @@ jobs:
 
       - name: 執行 AI 自動選股分析
         id: ai
+        timeout-minutes: 210        # 程式內 180 分鐘就會收尾；萬一卡住，這裡強制停，後面步驟照跑
+        continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
@@ -192,3 +197,10 @@ jobs:
           PERF_OUTCOME: ${{ steps.perf.outcome }}
           WAVE_OUTCOME: ${{ steps.wave.outcome }}
         run: python daily_report.py
+
+      - name: 接著跑 AI 2.0（全市場模型；不靠 GitHub 原生排程，避免延遲好幾小時）
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ai2.yml --ref main -f mode=daily

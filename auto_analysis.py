@@ -204,10 +204,16 @@ import bisect as _bisect
 import threading as _threading
 import queue as _queue
 
+_T_START = _time.time()
+# 整個 AI 分析的時間上限（分鐘）：超過就用已分析的股票產生推薦，讓後面的賣出提醒、日報照常跑
+AI_BUDGET_MIN = float(os.environ.get("AI_BUDGET_MIN", "180"))
+# FinMind 額度用盡（每小時約 600 次，網站也共用同一個 token）時，先等額度恢復，最多等幾分鐘
+FM_WAIT_MAX_MIN = float(os.environ.get("FM_WAIT_MAX_MIN", "65"))
+
 # ── FinMind 共用呼叫：節流 + 額度用盡自動改走備援 ──────────────
 # 免費帶 token 約 600 次/小時；預設每次間隔 7 秒（≈514 次/小時），留額度給網站本身
 FINMIND_MIN_INTERVAL = float(os.environ.get("FINMIND_MIN_INTERVAL", "7"))
-_fm_state = {"last": 0.0, "calls": 0, "disabled": False}
+_fm_state = {"last": 0.0, "calls": 0, "disabled": False, "waited": 0.0, "quota_hits": 0}
 
 def finmind_get(dataset, data_id, start_date, end_date=None):
     """回傳 data list；未設 token / 額度用盡 / 失敗 → None（呼叫端改走備援）"""
@@ -228,8 +234,19 @@ def finmind_get(dataset, data_id, start_date, end_date=None):
         try: body = r.json()
         except Exception: pass
         if r.status_code in (402, 429) or body.get("status") in (402, 429):
+            _fm_state["quota_hits"] += 1
+            # 額度是「每小時」算的：等它恢復，比改走 TWSE 備援（每支 1~2 分鐘）快很多
+            if _fm_state["waited"] < FM_WAIT_MAX_MIN * 60 and not _fm_state["disabled"]:
+                if _fm_state["quota_hits"] == 1:
+                    print(f"\n   ⚠️ FinMind 額度用盡（{r.status_code}），先暫停等額度恢復（最多 {FM_WAIT_MAX_MIN:.0f} 分鐘），"
+                          f"不改走很慢的 TWSE 備援", flush=True)
+                _time.sleep(300)
+                _fm_state["waited"] += 300
+                print(f"   …已等 {_fm_state['waited'] / 60:.0f} 分鐘，重試 FinMind", flush=True)
+                return finmind_get(dataset, data_id, start_date, end_date)
+            if not _fm_state["disabled"]:
+                print(f"\n   ⚠️ FinMind 等了 {_fm_state['waited'] / 60:.0f} 分鐘仍沒額度，之後改用 TWSE 備援", flush=True)
             _fm_state["disabled"] = True
-            print(f"\n   ⚠️ FinMind 額度用盡（{r.status_code}），之後改用 TWSE 備援", end=" ")
             return None
         if r.status_code != 200:
             msg = str(body.get('msg', ''))
@@ -1202,7 +1219,12 @@ def run():
     print(f"\n② 隨機森林分析（{len(stocks)} 支）...")
     results = []
     t0 = _time.time()
+    stopped = 0
     for i, (s, data) in enumerate(prefetch(stocks)):
+        if (_time.time() - _T_START) / 60 > AI_BUDGET_MIN:
+            stopped = len(stocks) - i
+            print(f"\n   ⏱️ 已超過 {AI_BUDGET_MIN:.0f} 分鐘，先用已分析的 {i} 支產生推薦（其餘 {stopped} 支今天不分析）", flush=True)
+            break
         print(f"   [{i+1:3d}/{len(stocks)}] {s['code']} {s['name']:<8}", end=" ")
         try:
             if isinstance(data, Exception):
@@ -1227,6 +1249,7 @@ def run():
     notify.record("ai", {"minutes": round((_time.time() - t0) / 60), "planned": len(stocks),
                          "analyzed": len(results), "fm_calls": _fm_state["calls"],
                          "fm_quota_out": bool(_fm_state["disabled"]) and not _fm_state.get("token_bad"),
+                         "fm_waited": round(_fm_state["waited"] / 60), "stopped": stopped,
                          "fm_token_bad": bool(_fm_state.get("token_bad")), "fm_errors": _fm_errors,
                          "rev_fetched": _rev_stat["fetched"], "rev_hot": n_hot})
 
