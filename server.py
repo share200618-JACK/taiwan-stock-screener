@@ -5610,38 +5610,44 @@ def _get_last_analysis_date():
     except: pass
     return ""
 
+def _sched_should_run(tw_dt, last_ran_date, attempted_date=""):
+    """
+    網站內建的晚間備援排程要不要跑（只在「GitHub 每日排程沒存到今天結果」時當備援）：
+    - 只在週一～五 22:00 後（週末、白天都不跑：白天要把 FinMind 額度留給 14:35 的 GitHub 排程，
+      以前「只要昨天之前沒資料就隨時補跑」會在週末後整天重跑、把 FinMind 額度吃光）
+    - 一天只試一次（失敗也不重跑，避免卡在迴圈一直佔用額度）
+    """
+    tw_date = tw_dt.strftime("%Y-%m-%d")
+    if os.environ.get("SERVER_SCHEDULE", "on").lower() in ("off", "0", "false"):
+        return False, ""
+    if tw_dt.weekday() >= 5:
+        return False, ""
+    if last_ran_date >= tw_date or attempted_date == tw_date:
+        return False, ""
+    if tw_dt.hour >= 22:
+        return True, f"例行排程 {tw_date} {tw_dt.hour:02d}:xx"
+    return False, ""
+
+
 def _start_daily_schedule():
-    """每天 22:00 台灣時間自動分析，含補跑機制"""
+    """每天（週一～五）22:00 台灣時間：GitHub 沒存到當天結果才備援分析；另跑三合一、遊牧民"""
     import time as _time
 
-    def _should_run(tw_dt, last_ran_date):
-        tw_date   = tw_dt.strftime("%Y-%m-%d")
-        tw_hour   = tw_dt.hour
-        yesterday = (tw_dt - timedelta(days=1)).strftime("%Y-%m-%d")
-        # 今天已跑過 → 不需要
-        if last_ran_date >= tw_date:
-            return False, ""
-        # 例行排程：22:00~23:59
-        if tw_hour >= 22:
-            return True, f"例行排程 {tw_date} {tw_hour:02d}:xx"
-        # 補跑：任何時間，只要昨天之前沒有資料
-        if last_ran_date < yesterday:
-            return True, f"補跑遺漏（上次：{last_ran_date or '無'}，今天：{tw_date}）"
-        return False, ""
-
     def _scheduler():
-        print("[排程] 每日自動分析排程已啟動（台灣時間 22:00，含補跑）")
+        print("[排程] 晚間備援排程已啟動（週一～五 22:00；週末、白天不跑，一天只試一次）")
         _time.sleep(45)  # 等伺服器完全啟動
 
         last_ran_date = _get_last_analysis_date()
+        attempted = ""
         print(f"[排程] 資料庫最後分析日期：{last_ran_date or '無'}")
 
         while True:
             try:
                 tw_dt = datetime.utcnow() + timedelta(hours=8)
-                should_run, reason = _should_run(tw_dt, last_ran_date)
+                should_run, reason = _sched_should_run(tw_dt, last_ran_date, attempted)
 
                 if should_run:
+                    attempted = tw_dt.strftime("%Y-%m-%d")
                     print(f"[排程] ⏰ {reason}")
                     # 每日 AI 分析由 GitHub Actions（14:35）負責，會存當天結果、候選股與選股條件。
                     # 執行前重新查一次：Actions 已存今天的結果就不要在這裡重跑（以前會刪掉覆蓋），
