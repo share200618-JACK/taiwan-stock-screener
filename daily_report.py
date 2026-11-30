@@ -157,8 +157,12 @@ def build(status, outcomes, now=None):
         first = next(iter(errs.items()))
         warn.append(f"FinMind 抓資料失敗（{esc(first[0])}：{esc(first[1])}）→ 法人/融資/大盤資料可能缺，"
                     "請檢查 GitHub Secrets 的 FINMIND_TOKEN")
+    if ai.get("fm_waited"):
+        warn.append(f"FinMind 每小時額度被用完（網站也共用同一個 token），等了 {ai['fm_waited']} 分鐘才恢復")
     if ai.get("fm_quota_out"):
-        warn.append("FinMind 每小時額度用完，部分股票改用備援資料")
+        warn.append("FinMind 額度一直沒恢復，部分股票改用備援資料")
+    if ai.get("stopped"):
+        warn.append(f"AI 分析超過時間上限，只分析了 {ai.get('analyzed', 0)} 支推薦（{ai['stopped']} 支今天沒分析）")
     if ai and ai.get("market_rows") == 0:
         warn.append("大盤資料 0 筆（相對強弱特徵沒有作用）")
     if ai.get("candidates_saved") is False:

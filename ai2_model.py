@@ -516,6 +516,10 @@ def run_daily(send=True):
     t0 = time.time()
     days, W = load_wide()
     today = days[-1]
+    done = (store_get("ai2_picks") or {}).get("date")
+    if done == today and os.environ.get("AI2_FORCE") != "1":
+        log(f"{today} 的名單已經產生過，跳過（避免排程重複觸發）")
+        return None
     P, r, uni, X = build(W)
     LX = to_long(X, uni, PX_FEATS + FUND_FEATS)
     rows, cols, L = LX

@@ -277,6 +277,9 @@ def run(today=None, fetch=fetch_day, days_fn=trading_days, send=True, summary_fn
                "n_all": len(rows), "loan": LOAN, "all": every, "k": round(k, 3)}
     save_store(last_ok, payload)
     msg = compose(last_ok, low, warn, len(rows), today)
+    if not any(d <= last_ok for d in todo) and os.environ.get("MW_FORCE") != "1":
+        log(f"沒有新的交易日（已處理到 {last_ok}），不重複推播")
+        send = False
     sent = notify.send(msg) if send else False
     notify.record("margin", {"date": last_ok, "low": len(low), "warn": len(warn), "sent": sent})
     return {"date": last_ok, "low": low, "warn": warn, "msg": msg}

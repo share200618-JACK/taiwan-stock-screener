@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "10 10 * * 1-5"     # 台灣時間週一～週五 18:10：更新當天資料 → 重訓 → 明天開盤名單
     - cron: "0 3 * * 6"         # 台灣時間週六 11:00：走動式驗證＋和舊 AI 同日對比 → 自動決定誰當主力
+  repository_dispatch:            # 外部觸發（cron-job.org 等）：ai2-daily／ai2-weekly
+    types: [ai2-daily, ai2-weekly]
   workflow_dispatch:
     inputs:
       mode:
@@ -16,7 +18,7 @@ on:
         default: "650"
 
 concurrency:
-  group: ai2-${{ github.event.inputs.mode || (github.event.schedule == '0 3 * * 6' && 'weekly' || 'daily') }}
+  group: ai2-${{ github.event.inputs.mode || ((github.event.schedule == '0 3 * * 6' || github.event.action == 'ai2-weekly') && 'weekly' || 'daily') }}
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 3 * * 6' && 'weekly' || 'daily') }}
+      MODE: ${{ github.event.inputs.mode || ((github.event.schedule == '0 3 * * 6' || github.event.action == 'ai2-weekly') && 'weekly' || 'daily') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
