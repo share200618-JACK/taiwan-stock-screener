@@ -358,6 +358,13 @@ body{
   </div>
   <div id="mcPanel" class="mc-panel"><div style="font-size:.72rem;color:var(--dim);">載入中...</div></div>
 
+  <!-- 期貨籌碼（期交所三大法人台指期未平倉）-->
+  <div class="section-hd" style="margin-top:6px;">
+    <div class="section-title">期貨籌碼（台指期）</div>
+    <button class="refresh-btn" onclick="loadFuturesOI()">↻ 刷新</button>
+  </div>
+  <div id="futPanel" class="mc-panel"><div style="font-size:.72rem;color:var(--dim);">載入中...</div></div>
+
   <!-- 大盤指數 -->
   <div class="section-hd" style="margin-top:6px;">
     <div class="section-title">大盤指數</div>
@@ -642,6 +649,40 @@ async function loadMarginCall() {
   }
 }
 
+// ── 期貨籌碼 ──────────────────────────────────────
+function _futSide(v, chg) {
+  if (v == null) return '<span style="color:var(--dim)">—</span>';
+  const col = v < 0 ? 'var(--grn)' : 'var(--red)';     // 台股慣例：空＝綠、多＝紅
+  let s = `<span style="color:${col};font-weight:700;">${v < 0 ? '空' : '多'} ${Math.abs(v).toLocaleString()}</span>`;
+  if (chg) s += `<div style="font-size:.58rem;color:var(--dim);">${chg > 0 ? '+' : ''}${chg.toLocaleString()}</div>`;
+  return s;
+}
+async function loadFuturesOI() {
+  const el = document.getElementById('futPanel');
+  try {
+    const r = await fetch(`${API}/api/futures-oi/latest`);
+    const d = await r.json();
+    if (!d.ok || !(d.rows || []).length) { el.innerHTML = '<div style="font-size:.72rem;color:var(--dim);">尚無資料（每天收盤後更新）</div>'; return; }
+    const rows = d.rows.slice(-10).reverse(), t = rows[0];
+    const md = x => `${+x.slice(5, 7)}/${+x.slice(8, 10)}`;
+    let h = `<div class="mc-kpis">
+      <div class="mc-kpi"><div class="v" style="color:${t.fi < 0 ? 'var(--grn)' : 'var(--red)'};">${t.fi < 0 ? '空' : '多'} ${Math.abs(t.fi).toLocaleString()}</div><div class="l">外資台指期（口）</div><div class="s">${t.fi_chg ? (t.fi_chg > 0 ? '+' : '') + t.fi_chg.toLocaleString() : ''}</div></div>
+      <div class="mc-kpi"><div class="v">${t.fi_eq < 0 ? '空' : '多'} ${Math.abs(t.fi_eq ?? 0).toLocaleString()}</div><div class="l">外資含小台微台約當</div><div class="s">${t.fi_eq_chg ? (t.fi_eq_chg > 0 ? '+' : '') + t.fi_eq_chg.toLocaleString() : ''}</div></div>
+      <div class="mc-kpi"><div class="v" style="color:${(t.it ?? 0) < 0 ? 'var(--grn)' : 'var(--red)'};">${(t.it ?? 0) < 0 ? '空' : '多'} ${Math.abs(t.it ?? 0).toLocaleString()}</div><div class="l">投信</div><div class="s">自營商 ${(t.dl ?? 0) < 0 ? '空' : '多'} ${Math.abs(t.dl ?? 0).toLocaleString()}</div></div>
+      <div class="mc-kpi"><div class="v" style="color:${(t.retail ?? 0) > 0 ? 'var(--red)' : 'var(--grn)'};">${t.retail != null ? (t.retail > 0 ? '+' : '') + t.retail.toFixed(1) + '%' : '—'}</div><div class="l">小台散戶多空比</div><div class="s">${t.retail_chg != null ? (t.retail_chg > 0 ? '+' : '') + t.retail_chg.toFixed(1) : ''}</div></div>
+    </div>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:.7rem;font-family:'JetBrains Mono',monospace;">
+      <tr style="color:var(--muted);text-align:right;"><th style="text-align:left;padding:4px;">日期</th><th>外資</th><th>投信</th><th>自營商</th><th>散戶多空比</th></tr>
+      ${rows.map(x => `<tr style="text-align:right;border-top:1px dashed var(--bdr);">
+        <td style="text-align:left;padding:5px 4px;color:var(--txt);">${md(x.date)}</td>
+        <td>${_futSide(x.fi, x.fi_chg)}</td><td>${_futSide(x.it, x.it_chg)}</td><td>${_futSide(x.dl, x.dl_chg)}</td>
+        <td style="color:${(x.retail ?? 0) > 0 ? 'var(--red)' : 'var(--grn)'};">${x.retail != null ? (x.retail > 0 ? '+' : '') + x.retail.toFixed(1) + '%' : '—'}</td></tr>`).join('')}
+    </table></div>
+    <div class="mc-note">單位：口（台指期大台）；底下小字是比前一天的變化。散戶多空比＝法人以外的小台多空，常被當反向指標。資料：期交所，${md(t.date)} 收盤後。</div>`;
+    el.innerHTML = h;
+  } catch (e) { el.innerHTML = '<div style="font-size:.72rem;color:var(--dim);">載入失敗</div>'; }
+}
+
 async function loadIndices() {
   try {
     const r = await fetch(`${API}/api/dashboard/indices`);
@@ -871,6 +912,7 @@ async function loadSectorHeatmap() {
 loadIndices();
 loadRisk();
 loadMarginCall();
+loadFuturesOI();
 loadAISummary();
 loadNews();
 loadSectorHeatmap();
