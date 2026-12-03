@@ -37,23 +37,25 @@ def today_tw():
 
 
 def _csv(url, params):
+    """回傳 (rows, 是否日期錯誤)；期交所查詢日期超過已公布資料會回「DateTime error」"""
+    import re as _re
+    import time as _time
     for k in range(4):
         try:
             r = requests.get(url, params=params, headers=H, timeout=60)
             if r.status_code == 200 and r.content:
                 txt = r.content.decode("cp950", errors="replace")
                 if "," in txt[:200]:
-                    return list(csv.reader(io.StringIO(txt)))
-                import re as _re
-                snip = _re.sub(r"<[^>]+>|\s+", " ", txt)[:160]
-                log(f"⚠️ 期交所回應不是 CSV（{k + 1}/4）：{snip}")
+                    return list(csv.reader(io.StringIO(txt))), False
+                if "DateTime error" in txt:
+                    return [], True
+                log(f"⚠️ 期交所回應不是 CSV（{k + 1}/4）：{_re.sub(r'<[^>]+>|[\\s]+', ' ', txt)[:120]}")
             else:
                 log(f"⚠️ 期交所 HTTP {r.status_code}（{k + 1}/4）")
         except Exception as e:
             log(f"⚠️ 期交所連線失敗（{k + 1}/4）：{type(e).__name__}")
-        import time as _time
         _time.sleep(5 * (k + 1))
-    return []
+    return [], False
 
 
 def _int(x):
@@ -109,13 +111,26 @@ def parse_total_oi(rows):
 
 
 def fetch(days=30, end=None):
-    """期交所一次最多查一個月"""
-    end = end or today_tw()
-    start = (datetime.strptime(end, "%Y-%m-%d") - timedelta(days=days)).strftime("%Y/%m/%d")
-    e = end.replace("-", "/")
-    inst = {c: parse_inst(_csv(INST_URL, {"queryStartDate": start, "queryEndDate": e, "commodityId": c})) for c in COMM}
-    total = parse_total_oi(_csv(DAILY_URL, {"down_type": 1, "commodity_id": "MTX", "queryStartDate": start, "queryEndDate": e}))
-    return inst, total
+    """期交所一次最多查一個月；當天資料約 15:00 才公布，還沒出來就往前找最近有資料的一天"""
+    d_end = datetime.strptime(end or today_tw(), "%Y-%m-%d")
+    for back in range(8):
+        e_dt = d_end - timedelta(days=back)
+        if e_dt.weekday() >= 5:
+            continue
+        e = e_dt.strftime("%Y/%m/%d")
+        start = (e_dt - timedelta(days=days)).strftime("%Y/%m/%d")
+        rows, date_err = _csv(INST_URL, {"queryStartDate": start, "queryEndDate": e, "commodityId": "TXF"})
+        if date_err:
+            continue
+        if not rows:
+            break
+        inst = {"TXF": parse_inst(rows)}
+        for c in ("MXF", "TMF"):
+            inst[c] = parse_inst(_csv(INST_URL, {"queryStartDate": start, "queryEndDate": e, "commodityId": c})[0])
+        total = parse_total_oi(_csv(DAILY_URL, {"down_type": 1, "commodity_id": "MTX", "queryStartDate": start,
+                                                "queryEndDate": e})[0])
+        return inst, total
+    return {"TXF": {}, "MXF": {}, "TMF": {}}, {}
 
 
 def build(inst, total):
