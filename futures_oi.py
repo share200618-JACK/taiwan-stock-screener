@@ -37,15 +37,22 @@ def today_tw():
 
 
 def _csv(url, params):
-    for k in range(3):
+    for k in range(4):
         try:
-            r = requests.get(url, params=params, headers=H, timeout=30)
+            r = requests.get(url, params=params, headers=H, timeout=60)
             if r.status_code == 200 and r.content:
                 txt = r.content.decode("cp950", errors="replace")
                 if "," in txt[:200]:
                     return list(csv.reader(io.StringIO(txt)))
+                import re as _re
+                snip = _re.sub(r"<[^>]+>|\s+", " ", txt)[:160]
+                log(f"⚠️ 期交所回應不是 CSV（{k + 1}/4）：{snip}")
+            else:
+                log(f"⚠️ 期交所 HTTP {r.status_code}（{k + 1}/4）")
         except Exception as e:
-            log(f"⚠️ 期交所連線失敗（{k + 1}/3）：{e}")
+            log(f"⚠️ 期交所連線失敗（{k + 1}/4）：{type(e).__name__}")
+        import time as _time
+        _time.sleep(5 * (k + 1))
     return []
 
 
@@ -101,7 +108,8 @@ def parse_total_oi(rows):
     return out
 
 
-def fetch(days=45, end=None):
+def fetch(days=30, end=None):
+    """期交所一次最多查一個月"""
     end = end or today_tw()
     start = (datetime.strptime(end, "%Y-%m-%d") - timedelta(days=days)).strftime("%Y/%m/%d")
     e = end.replace("-", "/")
