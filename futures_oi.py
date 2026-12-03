@@ -49,7 +49,8 @@ def _csv(url, params):
                     return list(csv.reader(io.StringIO(txt))), False
                 if "DateTime error" in txt:
                     return [], True
-                log(f"⚠️ 期交所回應不是 CSV（{k + 1}/4）：{_re.sub(r'<[^>]+>|[\\s]+', ' ', txt)[:120]}")
+                snip = _re.sub(r"<[^>]+>|\s+", " ", txt)[:120]
+                log(f"⚠️ 期交所回應不是 CSV（{k + 1}/4）：{snip}")
             else:
                 log(f"⚠️ 期交所 HTTP {r.status_code}（{k + 1}/4）")
         except Exception as e:
