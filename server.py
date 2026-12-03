@@ -517,6 +517,23 @@ def _watch_alert_set(code, below, above):
     return _store_put("watch_alerts", p), a.get(code)
 
 
+_fut_cache = {"t": 0, "d": None}
+
+
+@app.route("/api/futures-oi/latest")
+def api_futures_oi_latest():
+    """期貨籌碼：三大法人台指期未平倉、小台散戶多空比（futures_oi.py 每日排程寫入）"""
+    import time as _t
+    if _fut_cache["d"] is None or _t.time() - _fut_cache["t"] > 600:
+        p = _store_get("futures_oi")
+        if p:
+            _fut_cache.update(t=_t.time(), d=p)
+    p = _fut_cache["d"]
+    if not p:
+        return jsonify({"ok": False, "error": "尚無資料"})
+    return jsonify({"ok": True, **p})
+
+
 _ai2_cache = {"t": 0, "d": None}
 
 
