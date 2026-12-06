@@ -80,7 +80,7 @@ def main():
         print("   ⚠️ 有功能回不出來：Render 可能還沒部署最新版（Render → Manual Deploy → Deploy latest commit）", flush=True)
     tg_ok = notify.configured()
     if tg_ok:
-        sent = notify.send("🔌 <b>台股選股系統・連線測試</b>\n"
+        sent = notify.send(kind="system", msg="🔌 <b>台股選股系統・連線測試</b>\n"
                            f"{'✅' if fm_ok else '❌'} FinMind：{notify.esc(fm_msg)}\n"
                            "網站：\n" + "\n".join(notify.esc(x) for x in site_lines) + "\n"
                            "✅ Telegram：收得到這則就代表設定正確")

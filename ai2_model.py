@@ -499,7 +499,7 @@ def run_weekly(send=True):
     log(f"結論：{'AI 2.0 當主力' if promoted else '舊 AI 當主力、AI 2.0 試跑'}｜{reason}")
     if send and promoted != bool(prev.get("promoted")) and prev:
         import notify
-        notify.send(f"🧠 <b>AI 選股自動調整</b>\n{'改由 AI 2.0（全市場模型）當主力' if promoted else '退回舊 AI'}：{reason}")
+        notify.send(kind="system", msg=f"🧠 <b>AI 選股自動調整</b>\n{'改由 AI 2.0（全市場模型）當主力' if promoted else '退回舊 AI'}：{reason}")
     return pay
 
 
