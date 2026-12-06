@@ -130,6 +130,17 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
 .bi-item{font-size:.68rem;color:var(--muted);}
 .bi-val{color:var(--txt);font-weight:600;font-family:'JetBrains Mono',monospace;}
 /* 追蹤提醒 */
+.plan-box{background:var(--bg2);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+.plan-hd{font-size:.84rem;font-weight:700;color:var(--white);}
+.plan-sub{font-size:.7rem;color:var(--muted);font-weight:400;}
+.plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.plan-grid label{font-size:.7rem;color:var(--muted);display:flex;flex-direction:column;gap:4px;}
+.plan-grid input,#pTg{padding:7px;background:var(--bg3);border:1px solid var(--bdr);border-radius:7px;color:var(--txt);font-size:.8rem;}
+.plan-checks{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:.74rem;color:var(--txt);}
+.plan-btn{padding:7px 18px;border-radius:8px;border:none;background:var(--pur);color:#fff;font-size:.8rem;font-weight:600;cursor:pointer;}
+.act-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--bdr);font-size:.76rem;color:var(--txt);}
+.act-row .why{font-size:.66rem;color:var(--muted);}
+.act-btn{padding:5px 10px;border-radius:7px;border:1px solid var(--pur);background:rgba(168,85,247,.12);color:#c4a4f7;font-size:.7rem;cursor:pointer;white-space:nowrap;}
 .al-btn{margin-left:4px;padding:1px 8px;border-radius:5px;border:1px solid rgba(240,180,41,.4);background:rgba(240,180,41,.1);
   color:var(--gold);font-size:.64rem;font-weight:600;cursor:pointer;}
 .al-form{display:none;padding:10px 14px;border-top:1px solid var(--bdr);background:var(--bg2);}
@@ -266,6 +277,46 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
 
 <!-- ═══ 交易日誌區塊（預設隱藏）═══ -->
 <div id="journalView" style="display:none;">
+  <!-- 明天要做的事（每天收盤後產生） -->
+  <div id="actionBox" class="plan-box" style="border-color:rgba(39,217,129,.35);">
+    <div class="plan-hd">📋 明天要做的事 <span id="actionDate" class="plan-sub"></span></div>
+    <div id="actionBody" class="plan-sub">載入中…</div>
+  </div>
+
+  <!-- 交易計畫：事先定好規則，交易時只照做 -->
+  <div class="plan-box">
+    <div class="plan-hd" onclick="togglePlan()" style="cursor:pointer;">⚙️ 交易計畫 <span id="planSummary" class="plan-sub"></span> <span style="float:right;color:var(--muted);">▾</span></div>
+    <div id="planForm" style="display:none;margin-top:10px;">
+      <div class="plan-grid">
+        <label>總資金（元）<input id="pCapital" type="number" step="10000"></label>
+        <label>每檔比例（%）<input id="pPct" type="number" step="1"></label>
+        <label>同時最多幾檔<input id="pMax" type="number" step="1"></label>
+        <label>停損（%）<input id="pStop" type="number" step="0.5"></label>
+      </div>
+      <div class="plan-checks">
+        <label><input type="checkbox" id="pAI"> 主力 AI 前 5 名（AI 2.0 接手後自動換）</label>
+        <label><input type="checkbox" id="pDiv"> 存股＋營運動能（持有 60 天）</label>
+        <label><input type="checkbox" id="pSig"> 改良版買進訊號 <span style="color:var(--red);">（回測沒有優勢）</span></label>
+      </div>
+      <label class="plan-sub" style="display:block;margin-top:8px;">Telegram
+        <select id="pTg" style="display:block;width:100%;margin-top:4px;">
+          <option value="focus">專注模式（只推要做的事＋摘要＋報告）</option>
+          <option value="all">全部推（每個步驟各自推）</option>
+        </select></label>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+        <button onclick="savePlan()" class="plan-btn">儲存</button>
+        <span id="planMsg" class="plan-sub"></span>
+      </div>
+      <div class="plan-sub" style="margin-top:8px;line-height:1.6;">每檔金額＝總資金 × 每檔比例，股數可零股。持有天數由系統決定：AI 20 個交易日、存股＋營運動能 60 個交易日；自己判斷的單沒有到期日。</div>
+    </div>
+  </div>
+
+  <!-- 每月紀律報告 -->
+  <div id="discBox" class="plan-box" style="display:none;border-color:rgba(240,180,41,.35);">
+    <div class="plan-hd">🧭 紀律報告 <span id="discMonth" class="plan-sub"></span></div>
+    <div id="discBody" class="plan-sub" style="white-space:pre-line;line-height:1.7;"></div>
+  </div>
+
   <!-- 績效總覽 -->
   <div class="stats-grid">
     <div class="stat-card">
@@ -288,7 +339,7 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
 
   <!-- 來源績效對比（優化AI選股的關鍵）-->
   <div id="jSourceCompare" style="background:linear-gradient(135deg,rgba(168,85,247,.06),rgba(124,58,237,.03));border:1px solid rgba(168,85,247,.2);border-radius:12px;padding:14px;margin-bottom:14px;">
-    <div style="font-size:.82rem;font-weight:700;color:#c4a4f7;margin-bottom:10px;">🎯 來源績效對比 <span style="font-size:.66rem;color:var(--muted);font-weight:400;">— 看跟AI買的有沒有比自選賺</span></div>
+    <div style="font-size:.82rem;font-weight:700;color:#c4a4f7;margin-bottom:10px;">🎯 依據績效對比 <span style="font-size:.66rem;color:var(--muted);font-weight:400;">— 照系統 vs 自己判斷，哪個賺</span></div>
     <div id="jSourceRows"></div>
   </div>
 
@@ -327,6 +378,8 @@ function checkAuth() {
 
 function showApp() {
   loadWatchlist();  // 已移除登入，直接載入
+  loadPlan();
+  prefillFromUrl();
 }
 
 // ── 讀取追蹤清單 ─────────────────────────────────────
@@ -986,11 +1039,8 @@ async function submitAddWatch() {
 // 從追蹤清單一鍵記錄買進（自動帶入來源與AI機率）
 function recordBuyFromWatch(code, name, addPrice, note) {
   // 依備註判斷來源
-  let source = '自選';
-  if (note && note.includes('左側')) source = '左側';
-  else if (note && note.includes('遊牧民')) source = '遊牧民';
-  else if (note && note.includes('三合一')) source = '三合一';
-  else if (note && (note.includes('AI') || note.includes('推薦'))) source = 'AI推薦';
+  let source = '自己判斷';
+  if (note && (note.includes('AI') || note.includes('推薦'))) source = '舊 AI';
   const curPrice = _prices[code]?.price || addPrice || '';
   switchMainTab('journal');
   setTimeout(() => openTradeForm({code, name, price: curPrice, source, note}), 100);
@@ -1006,7 +1056,94 @@ function showToast(msg) {
 // ═══════════════════════════════════════════
 // 交易日誌
 // ═══════════════════════════════════════════
-const SOURCES = ['AI推薦','左側','三合一','遊牧民','自選'];
+const SOURCES = ['AI 2.0','舊 AI','存股＋營運動能','買進訊號','自己判斷'];
+const HOLD = {'AI 2.0': 20, '舊 AI': 20, '存股＋營運動能': 60, '買進訊號': 20};
+function basisOf(src) {
+  src = (src || '').trim();
+  if (SOURCES.includes(src)) return src;
+  if (src.includes('2.0')) return 'AI 2.0';
+  if (src.includes('AI') || src.includes('推薦')) return '舊 AI';
+  if (src.includes('存股')) return '存股＋營運動能';
+  if (src.includes('訊號')) return '買進訊號';
+  return '自己判斷';
+}
+function fmtShares(n) {
+  n = Math.round(n || 0);
+  const lots = Math.floor(n / 1000), odd = n % 1000;
+  return lots && odd ? `${lots} 張 ${odd} 股` : lots ? `${lots} 張` : `${odd} 股`;
+}
+function addWeekdays(day, n) {
+  const d = new Date(day + 'T12:00:00Z');
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) n--; }
+  return d.toISOString().slice(0, 10);
+}
+
+let _plan = {};
+function togglePlan() { const f = document.getElementById('planForm'); f.style.display = f.style.display === 'none' ? 'block' : 'none'; }
+async function loadPlan() {
+  try {
+    const d = await (await fetch(`${API}/api/trade-plan`)).json();
+    _plan = d.plan || {};
+    const set = (id, v) => { const el = document.getElementById(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; };
+    set('pCapital', _plan.capital); set('pPct', _plan.pos_pct); set('pMax', _plan.max_pos); set('pStop', _plan.stop_pct);
+    set('pAI', _plan.follow_ai); set('pDiv', _plan.follow_div); set('pSig', _plan.follow_signal); set('pTg', _plan.tg_mode);
+    document.getElementById('planSummary').textContent =
+      `資金 ${Math.round(_plan.capital).toLocaleString()}｜每檔 ${_plan.pos_pct}%｜最多 ${_plan.max_pos} 檔｜停損 ${_plan.stop_pct}%`;
+  } catch (e) {}
+}
+async function savePlan() {
+  const g = id => document.getElementById(id);
+  const body = {capital: +g('pCapital').value, pos_pct: +g('pPct').value, max_pos: +g('pMax').value, stop_pct: +g('pStop').value,
+                follow_ai: g('pAI').checked, follow_div: g('pDiv').checked, follow_signal: g('pSig').checked, tg_mode: g('pTg').value};
+  const msg = g('planMsg');
+  try {
+    const d = await (await fetch(`${API}/api/trade-plan`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+    msg.textContent = d.ok ? '✅ 已儲存（明天的「要做的事」會照新設定）' : '❌ ' + (d.error || '儲存失敗');
+    msg.style.color = d.ok ? 'var(--grn)' : 'var(--red)';
+    if (d.ok) loadPlan();
+  } catch (e) { msg.textContent = '❌ 儲存失敗'; }
+}
+function _e(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function loadAction() {
+  const body = document.getElementById('actionBody');
+  try {
+    const a = await (await fetch(`${API}/api/action-plan/latest`)).json();
+    if (!a.ok) { body.textContent = '還沒有（每個交易日約 16:30 產生）'; return; }
+    document.getElementById('actionDate').textContent = `依 ${a.date.slice(5).replace('-', '/')} 收盤`;
+    let h = '';
+    for (const s of a.sells || []) {
+      h += `<div class="act-row"><div>🔴 賣 <b>${_e(s.name)}</b> ${_e(s.code)} ${fmtShares(s.shares)}${s.pct != null ? `（${s.pct > 0 ? '+' : ''}${s.pct}%）` : ''}
+        <div class="why">${_e((s.why || []).join('；'))}</div></div>
+        ${s.id ? `<button class="act-btn" onclick="openSellForm(${s.id},'${_e(s.code)}','${_e(s.name).replace(/'/g,'')}',0,${s.shares||0})">記錄賣出</button>` : ''}</div>`;
+    }
+    for (const b of a.buys || []) {
+      h += `<div class="act-row"><div>🟢 買 <b>${_e(b.name)}</b> ${_e(b.code)}｜${fmtShares(b.shares)}（約 ${Math.round(b.amount).toLocaleString()} 元）
+        <div class="why">收 ${b.price}｜停損 ${b.stop}｜到期 ${b.due.slice(5).replace('-','/')}｜${_e(b.basis)}</div></div>
+        <button class="act-btn" onclick='openTradeForm(${JSON.stringify({code: b.code, name: b.name, price: b.price, shares: b.shares, source: b.basis, stop: a.plan?.stop_pct}).replace(/'/g, "&#39;")})'>記錄買進</button></div>`;
+    }
+    if (!h) h = `<div style="padding:4px 0;color:var(--grn);">✅ 不用動作${(a.keep||[]).length ? `（持有 ${a.keep.length} 檔都在計畫內）` : ''}</div>`;
+    if ((a.failed || []).length) h += `<div class="why" style="color:var(--gold);margin-top:6px;">⚠️ 排程有步驟失敗：${_e(a.failed.join('、'))}</div>`;
+    body.innerHTML = h;
+  } catch (e) { body.textContent = '載入失敗'; }
+}
+async function loadDiscipline() {
+  try {
+    const d = await (await fetch(`${API}/api/discipline/latest`)).json();
+    if (!d.ok || !d.text) return;
+    document.getElementById('discBox').style.display = 'block';
+    document.getElementById('discMonth').textContent = d.month || '';
+    document.getElementById('discBody').textContent = d.text.replace(/<[^>]+>/g, '').split('\n').slice(1).join('\n');
+  } catch (e) {}
+}
+// Telegram「明天要做的事」的連結：/watchlist?buy=代號&name=&price=&shares=&basis=&stop=
+function prefillFromUrl() {
+  const q = new URLSearchParams(location.search);
+  if (!q.get('buy')) return;
+  switchMainTab('journal');
+  setTimeout(() => openTradeForm({code: q.get('buy'), name: q.get('name') || '', price: q.get('price') || '',
+                                  shares: q.get('shares') || 1000, source: q.get('basis') || '自己判斷', stop: q.get('stop') || ''}), 300);
+  history.replaceState(null, '', location.pathname);
+}
 
 function switchMainTab(tab) {
   const isWatch = tab === 'watch';
@@ -1023,7 +1160,7 @@ function switchMainTab(tab) {
   } else {
     jt.style.background = 'var(--pur)'; jt.style.color = '#fff';
     wt.style.background = 'var(--bg2)'; wt.style.color = 'var(--muted)';
-    loadJournal();
+    loadJournal(); loadPlan(); loadAction(); loadDiscipline();
   }
 }
 
@@ -1058,7 +1195,7 @@ function renderJournalStats(st, trades) {
     const cur = _prices[t.code];
     if (cur?.price) {
       hasPrice = true;
-      const qty = t.shares*1000;
+      const qty = t.shares;
       const buyAmt = t.buy_price*qty, curVal = cur.price*qty;
       const buyFee = t.buy_fee || Math.max(Math.round(buyAmt*0.001425),20);
       const sellFee = Math.max(Math.round(curVal*0.001425),20);
@@ -1108,11 +1245,11 @@ function renderJournalList(trades) {
       html += `<div style="background:var(--bg2);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
           <div><span style="font-weight:700;color:var(--white);">${t.name||t.code}</span> <span style="font-size:.7rem;color:var(--muted);">${t.code}</span>
-            <span style="font-size:.62rem;padding:1px 6px;border-radius:4px;background:rgba(168,85,247,.15);color:#c4a4f7;margin-left:6px;">${t.source||'自選'}</span></div>
+            <span style="font-size:.62rem;padding:1px 6px;border-radius:4px;background:rgba(168,85,247,.15);color:#c4a4f7;margin-left:6px;">${basisOf(t.source)}</span></div>
           <div style="font-size:1.05rem;font-weight:800;color:${col};font-family:'JetBrains Mono',monospace;">${pnl>=0?'+':''}${pnl.toLocaleString()}</div>
         </div>
         <div style="font-size:.68rem;color:var(--muted);font-family:'JetBrains Mono',monospace;">
-          買 ${t.buy_price}×${t.shares}張 (${t.buy_date}) → 賣 ${t.sell_price} (${t.sell_date}) · 淨報酬 ${t.net_pct>=0?'+':''}${t.net_pct}%
+          買 ${t.buy_price}×${fmtShares(t.shares)} (${t.buy_date}) → 賣 ${t.sell_price} (${t.sell_date}) · 淨報酬 ${t.net_pct>=0?'+':''}${t.net_pct}%
         </div>
         <div style="font-size:.62rem;color:var(--dim);margin-top:4px;">手續費 ${(t.buy_fee||0)+(t.sell_fee||0)} · 證交稅 ${t.tax||0}</div>
         <button onclick="delTrade(${t.id})" style="margin-top:8px;padding:4px 10px;border-radius:6px;border:1px solid rgba(239,83,80,.3);background:none;color:var(--red);font-size:.68rem;cursor:pointer;">刪除</button>
@@ -1125,7 +1262,7 @@ function renderJournalList(trades) {
       // 未實現損益：現值 - 成本 - 買手續費 - 估算賣手續費 - 估算證交稅
       let uPnl = null, uPct = null;
       if (curPrice) {
-        const qty     = t.shares * 1000;
+        const qty     = t.shares;
         const buyAmt  = t.buy_price * qty;
         const curVal  = curPrice * qty;
         const buyFee  = t.buy_fee || Math.max(Math.round(buyAmt*0.001425), 20);
@@ -1139,14 +1276,14 @@ function renderJournalList(trades) {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
           <div><span style="font-weight:700;color:var(--white);">${t.name||t.code}</span> <span style="font-size:.7rem;color:var(--muted);">${t.code}</span>
             <span style="font-size:.62rem;padding:1px 6px;border-radius:4px;background:rgba(61,139,255,.15);color:var(--blue);margin-left:6px;">持倉中</span>
-            <span style="font-size:.62rem;padding:1px 6px;border-radius:4px;background:rgba(168,85,247,.15);color:#c4a4f7;margin-left:4px;">${t.source||'自選'}</span></div>
+            <span style="font-size:.62rem;padding:1px 6px;border-radius:4px;background:rgba(168,85,247,.15);color:#c4a4f7;margin-left:4px;">${basisOf(t.source)}</span>${HOLD[basisOf(t.source)] ? (() => { const due = addWeekdays(t.buy_date, HOLD[basisOf(t.source)]); const over = due <= new Date().toISOString().slice(0,10); return `<span style="font-size:.62rem;margin-left:6px;color:${over?'var(--red)':'var(--muted)'};">${over?'⏰ 已到期':'計畫到期'} ${due.slice(5).replace('-','/')}</span>`; })() : ''}</div>
           <div style="text-align:right;">
             <div style="font-size:1.05rem;font-weight:800;color:${pnlCol};font-family:'JetBrains Mono',monospace;line-height:1.1;">${uPnl===null?'—':(uPnl>=0?'+':'')+uPnl.toLocaleString()}</div>
             <div style="font-size:.7rem;color:${pnlCol};font-family:'JetBrains Mono',monospace;">${uPct===null?'':(uPct>=0?'+':'')+uPct+'%'}</div>
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;font-size:.68rem;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-bottom:4px;">
-          <span>成本 ${t.buy_price} × ${t.shares}張</span>
+          <span>成本 ${t.buy_price} × ${fmtShares(t.shares)}</span>
           <span>現價 <span style="color:${curPrice?'var(--white)':'var(--dim)'};">${curPrice||'—'}</span></span>
         </div>
         <div style="font-size:.66rem;color:var(--muted);font-family:'JetBrains Mono',monospace;">
@@ -1176,15 +1313,15 @@ function openTradeForm(prefill) {
       </div>
       <div style="display:flex;gap:8px;">
         <input id="tBuyPrice" type="number" step="0.01" placeholder="買進價" value="${p.price||''}" style="flex:1;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
-        <input id="tShares" type="number" placeholder="張數" value="1" style="flex:1;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
+        <input id="tShares" type="number" placeholder="股數（1張=1000股）" value="${p.shares||1000}" style="flex:1;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
       </div>
       <input id="tBuyDate" type="date" value="${today}" style="padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
       <div style="display:flex;gap:8px;align-items:center;">
         <label style="font-size:.75rem;color:var(--muted);">停損幅度</label>
-        <input id="tStopLoss" type="number" value="8" style="width:70px;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
+        <input id="tStopLoss" type="number" value="${p.stop||_plan.stop_pct||8}" style="width:70px;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
         <span style="font-size:.75rem;color:var(--muted);">%</span>
         <select id="tSource" style="flex:1;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
-          ${SOURCES.map(s=>`<option ${p.source===s?'selected':''}>${s}</option>`).join('')}
+          ${SOURCES.map(s=>`<option ${basisOf(p.source)===s?'selected':''}>${s}</option>`).join('')}
         </select>
       </div>
       <input id="tNote" placeholder="備註（選填）" value="${p.note||''}" style="padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
@@ -1202,7 +1339,7 @@ function openSellForm(id, code, name, buyPrice, shares) {
   const cur = _prices[code]?.price || '';
   document.getElementById('tradeModalBody').innerHTML = `
     <div style="font-size:1rem;font-weight:700;color:var(--white);margin-bottom:6px;">賣出平倉 — ${name} ${code}</div>
-    <div style="font-size:.72rem;color:var(--muted);margin-bottom:14px;">買進 ${buyPrice} × ${shares}張</div>
+    <div style="font-size:.72rem;color:var(--muted);margin-bottom:14px;">買進 ${buyPrice} × ${fmtShares(shares)}</div>
     <div style="display:flex;flex-direction:column;gap:10px;">
       <input id="sSellPrice" type="number" step="0.01" placeholder="賣出價" value="${cur}" style="padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
       <input id="sSellDate" type="date" value="${today}" style="padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;">
@@ -1223,7 +1360,7 @@ async function submitTrade() {
     code: document.getElementById('tCode').value.trim(),
     name: document.getElementById('tName').value.trim(),
     buy_price: parseFloat(document.getElementById('tBuyPrice').value),
-    shares: parseInt(document.getElementById('tShares').value)||1,
+    shares: parseInt(document.getElementById('tShares').value)||1000,
     buy_date: document.getElementById('tBuyDate').value,
     stop_loss_pct: parseFloat(document.getElementById('tStopLoss').value)||8,
     source: document.getElementById('tSource').value,

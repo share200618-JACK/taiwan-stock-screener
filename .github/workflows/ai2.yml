@@ -60,6 +60,26 @@ jobs:
           AI2_DAYS: ${{ github.event.inputs.days || '650' }}
           PYTHONUNBUFFERED: "1"
         run: python ai2_model.py
+      - name: 明天要做的事（每天一則）
+        if: ${{ env.MODE == 'daily' && !cancelled() }}
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          PYTHONUNBUFFERED: "1"
+        run: python action_plan.py
+      - name: 每週摘要＋每月紀律報告
+        if: ${{ env.MODE == 'weekly' && !cancelled() }}
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          PYTHONUNBUFFERED: "1"
+        run: python discipline.py
       - name: 保存資料快取
         if: always()
         uses: actions/cache/save@v4

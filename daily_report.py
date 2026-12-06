@@ -26,10 +26,14 @@ def _num(v, fmt="{:+.1f}", unit="%"):
     return "—" if v is None else fmt.format(v) + unit
 
 
+_LAST = {"failed": [], "warn": []}
+
+
 def build(status, outcomes, now=None):
     now = now or (datetime.utcnow() + timedelta(hours=8))
     ai, left, sell, perf, wave = (status.get(k, {}) for k in ("ai", "left", "sell", "perf", "wave"))
     failed = [STEP_NAMES[k] for k, v in outcomes.items() if v in ("failure", "cancelled")]
+    _LAST["failed"] = failed
     L = [f"📊 <b>台股選股日報</b> {now.month}/{now.day}（{WEEK[now.weekday()]}）"]
     if failed:
         L.append(f"⚠️ 有步驟沒跑完：{'、'.join(failed)}")
@@ -153,6 +157,7 @@ def build(status, outcomes, now=None):
 
     # 系統警示
     warn = []
+    _LAST["warn"] = warn
     errs = ai.get("fm_errors") or {}
     if ai.get("fm_token_bad") or perf.get("token_bad"):
         warn.append("<b>FinMind token 無效</b>（Token is illegal）→ 法人/融資資料抓不到、上櫃股票無法分析、"
@@ -191,13 +196,30 @@ def build(status, outcomes, now=None):
 
 def main():
     if "--test" in sys.argv:
-        ok = notify.send("✅ <b>台股選股系統</b>\nTelegram 設定成功！之後每個交易日排程跑完會收到一則日報，"
-                         "持倉觸發賣出訊號、選股條件自動調整時也會另外通知。")
+        ok = notify.send("✅ <b>台股選股系統</b>\nTelegram 設定成功！之後每個交易日會收到「明天要做的事」，"
+                         "週六有每週摘要、每月初有紀律報告。", kind="system")
         sys.exit(0 if ok else 1)
     outcomes = {k: os.environ.get(k, "") for k in STEP_NAMES}
     msg = build(notify.load_status(), outcomes)
     print(msg)
-    notify.send(msg)
+    notify.send(msg)          # 專注模式下不推（失敗與警告會寫進「明天要做的事」）
+    save_status()
+
+
+def save_status():
+    """給「明天要做的事」用：今天有哪些步驟失敗、有哪些警告"""
+    import re
+    url, h = notify._sb()
+    if not url:
+        return
+    day = (datetime.utcnow() + timedelta(hours=8)).strftime("%Y-%m-%d")
+    pay = {"date": day, "failed": _LAST["failed"], "warn": [re.sub(r"<[^>]+>", "", w) for w in _LAST["warn"]]}
+    try:
+        notify.requests.delete(f"{url}/rest/v1/analysis_store", params={"key": "eq.daily_status"}, headers=h, timeout=15)
+        notify.requests.post(f"{url}/rest/v1/analysis_store", headers=h, timeout=15,
+                             json={"key": "daily_status", "date": day, "payload": pay})
+    except Exception as e:
+        print(f"⚠️ 儲存今日狀態失敗：{e}")
 
 
 if __name__ == "__main__":

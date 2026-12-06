@@ -225,6 +225,21 @@ def save_surges(codes, today):
         pass
 
 
+def save_picks(buys, today):
+    """今天的改良版買進訊號 → analysis_store signal_picks（「明天要做的事」有勾跟這個系統才會用）"""
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return
+    h = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Content-Type": "application/json",
+         "Prefer": "return=minimal"}
+    url = f"{SUPABASE_URL}/rest/v1/analysis_store"
+    picks = [{"code": b["code"], "name": b["name"], "price": b.get("close") or b.get("price")} for b in buys]
+    try:
+        requests.delete(url, params={"key": "eq.signal_picks", "date": f"eq.{today}"}, headers=h, timeout=15)
+        requests.post(url, json={"key": "signal_picks", "date": today, "payload": {"picks": picks}}, headers=h, timeout=15)
+    except Exception:
+        pass
+
+
 def pick_candidates(quotes, recent):
     broker = [c for c, q in quotes.items() if q["c"] >= 10 and q["vol"] >= 2000 and q["pct"] >= 1.5]
     surge = [c for c, q in quotes.items() if q["c"] >= 10 and q["pct"] >= 5 and q["amt"] >= 3]
@@ -272,6 +287,7 @@ def run(quotes=None, pe=None, cache=None, fetch=fm_price, recent=None, today=Non
         except Exception as e:
             log(f"⚠️ {code} 計算失敗：{e}")
     save_surges(surged, today)
+    save_picks(buys, today)
     log(f"改良版條件 {len(buys)} 支（原始條件符合但被過濾 {len(rejected)} 支）；遊牧民 爆量長紅 {len(watch)}、量縮小陰線 {len(pull)}；"
         f"FinMind 補抓 {fetched} 支")
     msg = compose(today, buys, rejected, watch, pull)

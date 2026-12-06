@@ -114,8 +114,37 @@ def _chunks(msg):
     return out
 
 
-def send(msg, silent=False):
-    """回傳 True/False；沒設定時印提示並回 False（不會讓排程失敗）；連線被重設時重試"""
+_mode = {"v": None}
+
+
+def tg_mode():
+    """focus＝專注模式（只推「要做的事」、每週摘要、每月紀律報告、系統通知）；all＝全部照舊推
+    設定在網站交易日誌頁（analysis_store key=trade_plan 的 tg_mode）；環境變數 TG_MODE 可蓋過"""
+    env = os.environ.get("TG_MODE", "").strip()
+    if env in ("focus", "all"):
+        return env
+    if _mode["v"] is None:
+        _mode["v"] = "focus"
+        url, h = _sb()
+        if url:
+            try:
+                r = requests.get(f"{url}/rest/v1/analysis_store", params={"select": "payload", "key": "eq.trade_plan",
+                                 "order": "date.desc", "limit": "1"}, headers=h, timeout=10)
+                rows = r.json() if r.status_code == 200 else []
+                m = ((rows[0].get("payload") or {}) if rows else {}).get("tg_mode")
+                if m in ("focus", "all"):
+                    _mode["v"] = m
+            except Exception:
+                pass
+    return _mode["v"]
+
+
+def send(msg, silent=False, kind="info"):
+    """回傳 True/False；沒設定時印提示並回 False（不會讓排程失敗）；連線被重設時重試
+    kind：info＝一般資訊（專注模式不推，整理進每週摘要）、action＝要做的事／摘要／報告、system＝系統通知"""
+    if kind == "info" and tg_mode() == "focus":
+        print("🔕 專注模式：這則資訊不推播（重點會整理進每天的「明天要做的事」和每週摘要）", flush=True)
+        return False
     if not configured():
         print("ℹ️ Telegram 還沒設定好（缺 TG_BOT_TOKEN，或機器人還沒收到你的訊息），略過推播", flush=True)
         return False

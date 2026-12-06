@@ -517,6 +517,49 @@ def _watch_alert_set(code, below, above):
     return _store_put("watch_alerts", p), a.get(code)
 
 
+# ── 交易計畫（事先定好的規則）、明天要做的事、每月紀律報告 ──
+_PLAN_KEYS = {"capital": float, "pos_pct": float, "max_pos": int, "stop_pct": float,
+              "follow_ai": bool, "follow_div": bool, "follow_signal": bool, "tg_mode": str}
+_PLAN_DEFAULT = {"capital": 1000000, "pos_pct": 10.0, "max_pos": 10, "stop_pct": 8.0,
+                 "follow_ai": True, "follow_div": True, "follow_signal": False, "tg_mode": "focus"}
+
+
+@app.route("/api/trade-plan", methods=["GET"])
+def api_trade_plan_get():
+    p = dict(_PLAN_DEFAULT)
+    p.update({k: v for k, v in (_store_get("trade_plan") or {}).items() if k in _PLAN_KEYS})
+    return jsonify({"ok": True, "plan": p})
+
+
+@app.route("/api/trade-plan", methods=["POST"])
+def api_trade_plan_save():
+    b = request.get_json(silent=True) or {}
+    p = dict(_PLAN_DEFAULT)
+    p.update({k: v for k, v in (_store_get("trade_plan") or {}).items() if k in _PLAN_KEYS})
+    try:
+        for k, typ in _PLAN_KEYS.items():
+            if k in b and b[k] is not None and b[k] != "":
+                p[k] = typ(b[k]) if typ is not bool else bool(b[k])
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "格式不對"}), 400
+    if not (10000 <= p["capital"] <= 1e10 and 1 <= p["pos_pct"] <= 100 and 1 <= p["max_pos"] <= 50
+            and 1 <= p["stop_pct"] <= 50 and p["tg_mode"] in ("focus", "all")):
+        return jsonify({"ok": False, "error": "數字超出範圍"}), 400
+    return jsonify({"ok": _store_put("trade_plan", p), "plan": p})
+
+
+@app.route("/api/action-plan/latest")
+def api_action_plan_latest():
+    p = _store_get("action_plan")
+    return jsonify({"ok": bool(p), **(p or {})})
+
+
+@app.route("/api/discipline/latest")
+def api_discipline_latest():
+    p = _store_get("discipline")
+    return jsonify({"ok": bool(p), **(p or {})})
+
+
 _fut_cache = {"t": 0, "d": None}
 
 
@@ -611,7 +654,7 @@ def calc_fee(amount):
     return max(round(amount * FEE_RATE), FEE_MIN)
 
 def calc_trade_pnl(buy_price, sell_price, shares):
-    qty      = shares * 1000
+    qty      = shares                 # 交易日誌的 shares 是「股數」（可零股；1 張＝1000 股）
     buy_amt  = buy_price * qty
     sell_amt = sell_price * qty
     buy_fee  = calc_fee(buy_amt)
@@ -666,10 +709,10 @@ def api_journal_add():
         return jsonify({"ok": False}), 200
     try:
         buy_price = safe_float(b.get("buy_price"))
-        shares = int(b.get("shares", 1))
+        shares = int(float(b.get("shares", 1000)))          # 股數
         sl_pct = safe_float(b.get("stop_loss_pct", 8))
         stop_loss = round(buy_price * (1 - sl_pct / 100), 2)
-        buy_amt = buy_price * shares * 1000
+        buy_amt = buy_price * shares
         payload = {
             "user_token": token, "code": b.get("code", ""), "name": b.get("name", ""),
             "buy_date": b.get("buy_date") or (datetime.utcnow()+timedelta(hours=8)).strftime("%Y-%m-%d"),
@@ -695,7 +738,7 @@ def api_journal_sell(tid):
         if not rows: return jsonify({"ok": False, "error": "找不到"}), 200
         trade = rows[0]
         sell_price = safe_float(b.get("sell_price"))
-        shares = int(trade.get("shares", 1))
+        shares = int(trade.get("shares", 1000))
         pnl = calc_trade_pnl(safe_float(trade.get("buy_price")), sell_price, shares)
         patch = {"sell_date": b.get("sell_date") or (datetime.utcnow()+timedelta(hours=8)).strftime("%Y-%m-%d"),
                  "sell_price": sell_price, "sell_fee": pnl["sell_fee"], "tax": pnl["tax"],
