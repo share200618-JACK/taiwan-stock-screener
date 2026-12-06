@@ -46,6 +46,13 @@ def old_ai_top(day, n=5):
     if not rows:
         return []
     st = rows[0].get("stocks") or []
+    if isinstance(st, str):                      # analysis_results.stocks 存的是 JSON 字串
+        import json
+        try:
+            st = json.loads(st)
+        except ValueError:
+            st = []
+    st = [x for x in st if isinstance(x, dict)]
     return [{"code": str(x.get("code")), "name": x.get("name") or x.get("code"), "price": x.get("price")}
             for x in st[:n] if x.get("code")]
 
