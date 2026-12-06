@@ -90,9 +90,11 @@ def checks(trades, P, plan, d0, d1, plans=None):
     for day, a in (plans or []):
         if not (d0 <= day <= d1):
             continue
+        lim = P.nth_day_after(day, 3)
+        if lim is None:                      # 3 個交易日還沒過完（例如昨天才建議的）→ 先不算
+            continue
         for b in a.get("buys", []):
             sug += 1
-            lim = P.nth_day_after(day, 3) or d1
             hit = any(str(t.get("code")) == b["code"] and day <= str(t.get("buy_date"))[:10] <= lim for t in trades)
             got += hit
             if not hit:
