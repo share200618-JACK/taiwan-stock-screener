@@ -283,7 +283,7 @@ def load_panel(days):
 
 if __name__ == "__main__":
     n = int(os.environ.get("AI2_DAYS", "650"))
-    end = os.environ.get("AI2_END") or (datetime.utcnow() + timedelta(hours=8) - timedelta(hours=18)).strftime("%Y-%m-%d")
+    end = os.environ.get("AI2_END") or (datetime.utcnow() + timedelta(hours=8)).strftime("%Y-%m-%d")
     days = trading_days(end, n)
     log(f"交易日 {days[0]} ～ {days[-1]}（{len(days)} 天）")
     mins = float(os.environ.get("AI2_MINUTES", "140"))
