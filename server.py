@@ -748,6 +748,51 @@ def api_journal_sell(tid):
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 200
 
+@app.route("/api/journal/<int:tid>", methods=["PATCH"])
+def api_journal_edit(tid):
+    """修改交易紀錄（買錯、打錯不用刪掉重來）：重算停損價、手續費；已賣出的重算損益；reopen＝取消賣出、改回持倉"""
+    import re as _re
+    b = request.get_json(silent=True) or {}
+    token = b.get("user_token", "default")
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return jsonify({"ok": False, "error": "資料庫未設定"}), 200
+    url = f"{SUPABASE_URL}/rest/v1/trade_journal"
+    try:
+        r0 = requests.get(url, params={"id": f"eq.{tid}", "user_token": f"eq.{token}"}, headers=_sb_headers(), timeout=8)
+        rows = r0.json() if r0.status_code == 200 else []
+        if not rows:
+            return jsonify({"ok": False, "error": "找不到這筆紀錄"}), 200
+        t = rows[0]
+        g = lambda k: b[k] if k in b and b[k] not in (None, "") else t.get(k)
+        code = str(g("code") or "").strip()
+        buy_price = safe_float(g("buy_price"))
+        shares = int(float(g("shares") or 0))
+        buy_date = str(g("buy_date") or "")[:10]
+        sl_pct = safe_float(g("stop_loss_pct") or 8)
+        ok_date = lambda d: bool(_re.fullmatch(r"\d{4}-\d{2}-\d{2}", d or ""))
+        if not code or buy_price <= 0 or shares < 1 or not ok_date(buy_date) or not (0 < sl_pct <= 50):
+            return jsonify({"ok": False, "error": "代號、買進價、股數、日期或停損幅度不正確"}), 400
+        patch = {"code": code, "name": str(g("name") or "").strip(), "buy_price": buy_price, "shares": shares,
+                 "buy_date": buy_date, "stop_loss_pct": sl_pct, "stop_loss": round(buy_price * (1 - sl_pct / 100), 2),
+                 "buy_fee": calc_fee(buy_price * shares), "source": g("source") or "自己判斷",
+                 "note": b["note"].strip() if isinstance(b.get("note"), str) else t.get("note")}
+        if b.get("reopen"):
+            patch.update(sell_date=None, sell_price=None, sell_fee=None, tax=None, net_pnl=None, net_pct=None)
+        elif g("sell_price") not in (None, "", 0):
+            sp = safe_float(g("sell_price"))
+            sd = str(g("sell_date") or "")[:10]
+            if sp <= 0 or not ok_date(sd) or sd < buy_date:
+                return jsonify({"ok": False, "error": "賣出價或賣出日期不正確（不能早於買進日）"}), 400
+            pnl = calc_trade_pnl(buy_price, sp, shares)
+            patch.update(sell_date=sd, sell_price=sp, sell_fee=pnl["sell_fee"], tax=pnl["tax"],
+                         net_pnl=pnl["net_pnl"], net_pct=pnl["net_pct"])
+        r = requests.patch(url, json=patch, params={"id": f"eq.{tid}", "user_token": f"eq.{token}"},
+                           headers=_sb_headers(), timeout=10)
+        return jsonify({"ok": r.status_code in (200, 204), "trade": {**t, **patch}})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 200
+
+
 @app.route("/api/journal/<int:tid>", methods=["DELETE"])
 def api_journal_delete(tid):
     token = request.args.get("token", "default")
