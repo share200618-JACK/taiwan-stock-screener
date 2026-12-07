@@ -178,8 +178,8 @@ def build(status, outcomes, now=None):
         warn.append("候選股沒存進 Supabase（請建立 ai_candidates 表），選股條件無法自動調整")
     if perf and not perf.get("token_bad") and perf.get("fm_calls") and perf.get("fm_empty", 0) >= max(3, perf["fm_calls"] * 0.5):
         warn.append(f"績效計算向 FinMind 抓價 {perf['fm_calls']} 次有 {perf['fm_empty']} 次沒資料")
-    if sell.get("alerts") and sell.get("sent") is False:
-        warn.append("賣出提醒推播失敗")
+    if sell.get("alerts") and sell.get("sent") is False and notify.tg_mode() == "all":
+        warn.append("賣出提醒推播失敗")       # 專注模式本來就不推，不算失敗
     if warn:
         L += ["", "⚠️ <b>系統警示</b>"] + [f"・{w}" for w in warn]
 
