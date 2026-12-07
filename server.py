@@ -5601,14 +5601,49 @@ def api_stock_name(code):
     return jsonify({"code": code, "name": nm, "found": bool(nm)})
 
 
+def _mis_quotes(codes):
+    """證交所「基本市況報導」即時報價（上市＋上櫃；盤中是即時價、收盤後是當天收盤）
+    openapi 的 STOCK_DAY_ALL 常常隔天早上都還是前一個交易日 → 先用這個"""
+    out = {}
+
+    def f(v):
+        try:
+            x = float(str(v).split("_")[0])
+            return x if x > 0 else None
+        except (TypeError, ValueError):
+            return None
+    for i in range(0, len(codes), 40):
+        chunk = codes[i:i + 40]
+        ex = "|".join(f"tse_{c}.tw|otc_{c}.tw" for c in chunk)
+        try:
+            r = SESSION.get("https://mis.twse.com.tw/stock/api/getStockInfo.jsp",
+                            params={"ex_ch": ex, "json": 1, "delay": 0},
+                            headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+            for x in (r.json().get("msgArray") or []):
+                c = x.get("c")
+                if not c:
+                    continue
+                y = f(x.get("y"))
+                price = f(x.get("z")) or f(x.get("pz")) or f(x.get("b")) or y     # 剛好沒成交 → 最後成交或委買
+                if price and y:
+                    out[c] = {"price": price, "change": round(price - y, 2), "chgPct": round((price / y - 1) * 100, 2),
+                              "name": x.get("n", ""), "date": x.get("d"), "time": x.get("t")}
+        except Exception as e:
+            print(f"[prices/MIS] {e}")
+    return out
+
+
 @app.route("/api/prices")
 def get_prices():
-    """取得指定股票的即時報價（上市 + 上櫃）"""
+    """取得指定股票的即時報價（上市 + 上櫃）：先用證交所即時報價，抓不到的再用 openapi 快照、FinMind"""
     codes_str = request.args.get("codes","")
     codes = [c.strip() for c in codes_str.split(",") if c.strip()]
     if not codes:
         return jsonify({"error":"請提供股票代號"}), 400
-    prices = {}
+    want = set(codes)
+    prices = {c: v for c, v in _mis_quotes(codes).items() if c in want}
+    if len(prices) == len(want):
+        return jsonify({"prices": prices, "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "source": "mis"})
     try:
         # 上市（TWSE）
         url = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
@@ -5617,7 +5652,7 @@ def get_prices():
         if isinstance(rows, list):
             for r in rows:
                 code = r.get("Code","")
-                if code not in codes: continue
+                if code not in codes or code in prices: continue
                 price = safe_float(r.get("ClosingPrice"))
                 chg   = safe_float(r.get("Change"))
                 if price <= 0: continue
@@ -5634,7 +5669,7 @@ def get_prices():
         if isinstance(rows2, list):
             for r in rows2:
                 code = r.get("SecuritiesCompanyCode","") or r.get("code","")
-                if code not in codes: continue
+                if code not in codes or code in prices: continue
                 price = safe_float(r.get("Close","") or r.get("close",""))
                 chg   = safe_float(r.get("Change","") or r.get("change",""))
                 if price <= 0: continue
