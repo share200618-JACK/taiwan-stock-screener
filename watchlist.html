@@ -1252,6 +1252,7 @@ function renderJournalList(trades) {
           買 ${t.buy_price}×${fmtShares(t.shares)} (${t.buy_date}) → 賣 ${t.sell_price} (${t.sell_date}) · 淨報酬 ${t.net_pct>=0?'+':''}${t.net_pct}%
         </div>
         <div style="font-size:.62rem;color:var(--dim);margin-top:4px;">手續費 ${(t.buy_fee||0)+(t.sell_fee||0)} · 證交稅 ${t.tax||0}</div>
+        <button onclick="openEditForm(${t.id})" style="margin-top:8px;padding:4px 10px;border-radius:6px;border:1px solid rgba(168,85,247,.4);background:none;color:#c4a4f7;font-size:.68rem;cursor:pointer;">✏️ 修改</button>
         <button onclick="delTrade(${t.id})" style="margin-top:8px;padding:4px 10px;border-radius:6px;border:1px solid rgba(239,83,80,.3);background:none;color:var(--red);font-size:.68rem;cursor:pointer;">刪除</button>
       </div>`;
     } else {
@@ -1292,6 +1293,7 @@ function renderJournalList(trades) {
         ${nearSL?'<div style="font-size:.68rem;color:var(--red);margin-top:4px;">⚠️ 接近停損價，注意風險</div>':''}
         <div style="display:flex;gap:8px;margin-top:8px;">
           <button onclick="openSellForm(${t.id},'${t.code}','${(t.name||'').replace(/'/g,'')}',${t.buy_price},${t.shares})" style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--grn);background:rgba(27,196,125,.1);color:var(--grn);font-size:.72rem;cursor:pointer;">賣出平倉</button>
+          <button onclick="openEditForm(${t.id})" style="padding:6px 12px;border-radius:6px;border:1px solid rgba(168,85,247,.4);background:none;color:#c4a4f7;font-size:.72rem;cursor:pointer;">✏️ 修改</button>
           <button onclick="delTrade(${t.id})" style="padding:6px 12px;border-radius:6px;border:1px solid rgba(239,83,80,.3);background:none;color:var(--red);font-size:.72rem;cursor:pointer;">刪除</button>
         </div>
       </div>`;
@@ -1332,6 +1334,60 @@ function openTradeForm(prefill) {
       </div>
     </div>`;
   document.getElementById('tradeModal').style.display = 'flex';
+}
+
+// ── 修改交易紀錄（買錯、打錯直接改，不用刪掉重來）──
+function openEditForm(id) {
+  const t = ((_lastJournalData || {}).trades || []).find(x => x.id === id);
+  if (!t) { showToast('找不到這筆紀錄'); return; }
+  const inp = 'width:100%;min-width:0;box-sizing:border-box;padding:9px;background:var(--bg3);border:1px solid var(--bdr);border-radius:8px;color:var(--txt);font-size:.85rem;';
+  const lab = 'min-width:0;font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:4px;';
+  const closed = !!t.sell_price;
+  document.getElementById('tradeModalBody').innerHTML = `
+    <div style="font-size:1rem;font-weight:700;color:var(--white);margin-bottom:4px;">✏️ 修改交易紀錄</div>
+    <div style="font-size:.7rem;color:var(--muted);margin-bottom:12px;">存檔後會重算停損價、手續費${closed ? '與損益' : ''}</div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;gap:8px;">
+        <label style="flex:1;${lab}">代號<input id="eCode" value="${_e(t.code)}" oninput="autoFillName(this.value,'eName')" style="${inp}"></label>
+        <label style="flex:2;${lab}">名稱<input id="eName" value="${_e(t.name || '')}" style="${inp}"></label>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <label style="flex:1;${lab}">買進價<input id="eBuyPrice" type="number" step="0.01" value="${t.buy_price}" style="${inp}"></label>
+        <label style="flex:1;${lab}">股數（1張=1000股）<input id="eShares" type="number" value="${t.shares}" style="${inp}"></label>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <label style="flex:1;${lab}">買進日<input id="eBuyDate" type="date" value="${String(t.buy_date).slice(0, 10)}" style="${inp}"></label>
+        <label style="width:80px;${lab}">停損 %<input id="eStop" type="number" step="0.5" value="${t.stop_loss_pct || 8}" style="${inp}"></label>
+      </div>
+      <label style="${lab}">依據<select id="eSource" style="${inp}">${SOURCES.map(s => `<option ${basisOf(t.source) === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      ${closed ? `<div style="display:flex;gap:8px;">
+        <label style="flex:1;${lab}">賣出價<input id="eSellPrice" type="number" step="0.01" value="${t.sell_price}" style="${inp}"></label>
+        <label style="flex:1;${lab}">賣出日<input id="eSellDate" type="date" value="${String(t.sell_date || '').slice(0, 10)}" style="${inp}"></label>
+      </div>
+      <label style="font-size:.74rem;color:var(--gold);display:flex;gap:6px;align-items:center;"><input type="checkbox" id="eReopen"> 這筆賣出記錯了，改回持倉中</label>` : ''}
+      <label style="${lab}">備註<input id="eNote" value="${_e(t.note || '')}" style="${inp}"></label>
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <button onclick="closeTradeForm()" style="flex:1;padding:10px;border-radius:8px;border:1px solid var(--bdr);background:none;color:var(--muted);font-size:.85rem;cursor:pointer;">取消</button>
+        <button onclick="submitEdit(${t.id})" style="flex:2;padding:10px;border-radius:8px;border:none;background:var(--pur);color:#fff;font-size:.85rem;font-weight:600;cursor:pointer;">儲存修改</button>
+      </div>
+    </div>`;
+  document.getElementById('tradeModal').style.display = 'flex';
+}
+
+async function submitEdit(id) {
+  const v = x => { const el = document.getElementById(x); return el ? el.value.trim() : undefined; };
+  const body = {user_token: JACK_TOKEN, code: v('eCode'), name: v('eName'), buy_price: parseFloat(v('eBuyPrice')),
+                shares: parseInt(v('eShares')), buy_date: v('eBuyDate'), stop_loss_pct: parseFloat(v('eStop')),
+                source: v('eSource'), note: v('eNote')};
+  const reopen = document.getElementById('eReopen');
+  if (reopen && reopen.checked) body.reopen = true;
+  else if (document.getElementById('eSellPrice')) { body.sell_price = parseFloat(v('eSellPrice')); body.sell_date = v('eSellDate'); }
+  if (!body.code || !(body.buy_price > 0) || !(body.shares >= 1)) { showToast('請填代號、買進價、股數'); return; }
+  try {
+    const d = await (await fetch(`${API}/api/journal/${id}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+    if (d.ok) { closeTradeForm(); showToast(body.reopen ? '✅ 已改回持倉中' : '✅ 已修改'); loadJournal(); }
+    else showToast('❌ ' + (d.error || '修改失敗'));
+  } catch (e) { showToast('❌ 修改失敗'); }
 }
 
 function openSellForm(id, code, name, buyPrice, shares) {
