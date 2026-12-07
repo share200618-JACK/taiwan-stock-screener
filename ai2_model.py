@@ -594,7 +594,9 @@ def compose_daily(pay, st):
 def update_data(wait=True):
     """抓最新交易日；法人資料還沒出來就等（最多 3 次、每次 15 分鐘）"""
     import ai2_data as D
-    end = (datetime.utcnow() + timedelta(hours=8) - timedelta(hours=18)).strftime("%Y-%m-%d")
+    # 用台灣「今天」：交易日曆（FMTQIK）收盤後才會列出今天，還沒列出就自然只到前一個交易日
+    # （以前用「現在減 18 小時」，改成 16:30 接在每日排程後面跑時，會變成昨天 → 抓不到當天資料）
+    end = (datetime.utcnow() + timedelta(hours=8)).strftime("%Y-%m-%d")
     days = D.trading_days(end, DAYS)
     for k in range(4):
         D.backfill(days)
@@ -605,7 +607,8 @@ def update_data(wait=True):
             return days[-1], cov
         log(f"{days[-1]} 法人資料覆蓋率 {cov:.0%}，15 分鐘後重抓（{k + 1}/3）")
         if k < 3:
-            os.remove(D._path(days[-1]))
+            if os.path.exists(D._path(days[-1])):
+                os.remove(D._path(days[-1]))
             time.sleep(900)
     return days[-1], cov
 
