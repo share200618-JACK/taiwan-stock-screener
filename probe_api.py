@@ -3,6 +3,7 @@ PROBE_URLS：空白分隔的網址
 PROBE_FOLLOW=1：網頁的話，順著同網站的 <script src> 找出裡面用到的 API 路徑
 """
 import os
+import time
 import re
 import sys
 import json
@@ -48,10 +49,21 @@ def show_json(j):
         print(" dump:", json.dumps(j, ensure_ascii=False)[:1500])
 
 
-for u in URLS:
+SAVE = os.environ.get("PROBE_SAVE", "") == "1"   # 回應原文存成檔案（probe_out/），由 workflow 上傳成 artifact
+if SAVE:
+    os.makedirs("probe_out", exist_ok=True)
+
+for n, u in enumerate(URLS):
     try:
+        if SAVE and n:
+            time.sleep(1.5)       # 存檔模式通常一次抓很多頁，放慢避免被擋
         r = requests.get(u, headers=H, timeout=30)
         print(f"==== {u}\n status {r.status_code}  bytes {len(r.content)}  type {r.headers.get('content-type')}")
+        if SAVE:
+            with open(os.path.join("probe_out", f"{n:03d}.bin"), "wb") as f:
+                f.write(r.content)
+            with open(os.path.join("probe_out", "index.tsv"), "a", encoding="utf-8") as f:
+                f.write(f"{n:03d}\t{r.status_code}\t{u}\n")
         try:
             j = r.json()
             if FULL:
