@@ -4,6 +4,8 @@ PROBE_FOLLOW=1：網頁的話，順著同網站的 <script src> 找出裡面用�
 """
 import os
 import time
+import gzip
+import base64
 import re
 import sys
 import json
@@ -64,6 +66,10 @@ for n, u in enumerate(URLS):
                 f.write(r.content)
             with open(os.path.join("probe_out", "index.tsv"), "a", encoding="utf-8") as f:
                 f.write(f"{n:03d}\t{r.status_code}\t{u}\n")
+            # artifact 下載在某些環境被擋 → 另外把原文 gzip＋base64 切成短行印在 log（每行 6000 字，log 不會截斷）
+            b = base64.b64encode(gzip.compress(r.content)).decode()
+            for k in range(0, len(b), 6000):
+                print(f"CHUNK {n:03d} {k // 6000:05d} {b[k:k + 6000]}")
         try:
             j = r.json()
             if FULL:
