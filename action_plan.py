@@ -2,8 +2,8 @@
 每天一則「明天要做的事」（AI 2.0 每日排程跑完後產生，約 16:30）
 
 - 賣出：持股跌破停損價、持有滿計畫天數（依據的系統決定：AI 20 天、存股＋營運動能 60 天…）、你設的提醒價
-- 買進：照「交易計畫」跟的系統 —— 主力 AI（AI 2.0 接手後用它，否則舊 AI）前 5 名、存股＋營運動能新入選、
-  （有勾才算）改良版買進訊號；已持有的跳過；名額（同時最多幾檔）滿了就不買
+- 買進：交易計畫「自動選擇」打開 → 照每週選股模式自動優化（mode_arena.py）決定的系統順序補名額；
+  關掉 → 照勾選（主力 AI 前 5 名、存股＋營運動能新入選、改良版買進訊號）；已持有的跳過；名額滿了就不買
 - 每檔：股數（總資金 × 每檔比例，可零股）、約多少錢、停損價、計畫到期日、一鍵記錄連結（依據自動帶入）
 - 排程有步驟失敗也寫在這裡
 存 analysis_store key=action_plan（每天一列），網站交易日誌頁會顯示
@@ -64,7 +64,68 @@ def day_list(key, day, field="picks"):
     return []
 
 
-def build(day, plan, holdings, P, ai=None, div=None, sig=None, watch_hits=None, status=None):
+def left_top(day, n=5):
+    """籌碼左側當天名單前 n 名（left_side_results）"""
+    import requests
+    if not PL.SUPABASE_URL or not PL.SUPABASE_KEY:
+        return []
+    try:
+        r = requests.get(f"{PL.SUPABASE_URL}/rest/v1/left_side_results", headers=PL._h(), timeout=20,
+                         params={"select": "date,stocks", "date": f"eq.{day}", "limit": "1"})
+        rows = r.json() if r.status_code == 200 else []
+    except Exception:
+        rows = []
+    st = (rows[0].get("stocks") if rows else None) or []
+    if isinstance(st, str):
+        import json
+        try:
+            st = json.loads(st)
+        except ValueError:
+            st = []
+    return [{"code": str(x.get("code")), "name": x.get("name") or x.get("code"),
+             "price": x.get("price") or x.get("close")} for x in st[:n] if isinstance(x, dict) and x.get("code")]
+
+
+def source_picks(name, day):
+    """各系統當天的名單 → [{code, name, price}]"""
+    if name == "AI 2.0":
+        p = PL.store_get("ai2_picks") or {}
+        return [{"code": x["code"], "name": x.get("name") or x["code"], "price": x.get("close")}
+                for x in (p.get("picks") or [])[:5]] if p.get("date") == day else []
+    if name == "舊 AI":
+        return old_ai_top(day)
+    if name == "存股＋營運動能":
+        return day_list("div_picks", day)
+    if name == "買進訊號":
+        return day_list("signal_picks", day)
+    if name == "籌碼左側":
+        return left_top(day)
+    if name == "凱基台北跟單":
+        return [{"code": x.get("code"), "name": x.get("name"), "price": x.get("close")}
+                for x in day_list("branch_9268", day)[:5] if x.get("code")]
+    return []
+
+
+def follow_order(plan):
+    """（依序要跟的系統, 是否自動）：交易計畫「自動選擇」打開且有每週決定 → 照決定；否則照勾選"""
+    if plan.get("auto_mode", True):
+        dec = (PL.store_get("mode_arena") or {}).get("decision") or {}
+        if dec.get("follow"):
+            return list(dec["follow"]), True
+    st = PL.store_get("ai2_status") or {}
+    out = []
+    if plan.get("follow_ai"):
+        out.append("AI 2.0" if st.get("promoted") else "舊 AI")
+    if plan.get("follow_div"):
+        out.append("存股＋營運動能")
+    if plan.get("follow_signal"):
+        out.append("買進訊號")
+    return out, False
+
+
+def build(day, plan, holdings, P, ai=None, div=None, sig=None, watch_hits=None, status=None,
+          sources=None, auto=False):
+    """sources：[(依據, 名單)] 依序補名額（自動選擇用）；沒給就照 follow_ai／follow_div／follow_signal"""
     stop_pct = float(plan["stop_pct"])
     sells, keep = [], []
     for t in holdings:
@@ -91,12 +152,21 @@ def build(day, plan, holdings, P, ai=None, div=None, sig=None, watch_hits=None, 
     held_codes = {str(t.get("code")) for t in holdings}
     cands = []
     ai_name, ai_list = ai or ("舊 AI", [])
-    if plan.get("follow_ai"):
-        cands += [(ai_name, x) for x in ai_list]
-    if plan.get("follow_div"):
-        cands += [("存股＋營運動能", x) for x in (div or [])]
-    if plan.get("follow_signal"):
-        cands += [("買進訊號", x) for x in (sig or [])]
+    if sources is not None:
+        order = [b for b, _ in sources]
+        for basis, lst in sources:
+            cands += [(basis, x) for x in (lst or [])]
+    else:
+        order = []
+        if plan.get("follow_ai"):
+            cands += [(ai_name, x) for x in ai_list]
+            order.append(ai_name)
+        if plan.get("follow_div"):
+            cands += [("存股＋營運動能", x) for x in (div or [])]
+            order.append("存股＋營運動能")
+        if plan.get("follow_signal"):
+            cands += [("買進訊號", x) for x in (sig or [])]
+            order.append("買進訊號")
     slots = max(int(plan["max_pos"]) - len(keep), 0)
     buys, skipped, seen = [], [], set()
     for basis, x in cands:
@@ -123,7 +193,7 @@ def build(day, plan, holdings, P, ai=None, div=None, sig=None, watch_hits=None, 
     fails = (status or {}).get("failed") or []
     warns = (status or {}).get("warn") or []
     return {"date": day, "sells": sells, "buys": buys, "skipped": skipped, "keep": keep, "slots": slots,
-            "failed": fails, "warn": warns, "ai_source": ai_name,
+            "failed": fails, "warn": warns, "ai_source": ai_name, "order": order, "auto": bool(auto),
             "plan": {k: plan[k] for k in ("capital", "pos_pct", "max_pos", "stop_pct")}}
 
 
@@ -156,6 +226,8 @@ def compose(a):
         L += ["", "⚠️ 今天排程有步驟失敗：" + "、".join(e(x) for x in a["failed"][:6])]
     for w in a["warn"][:3]:
         L.append(f"⚠️ {e(w)}")
+    if a.get("auto") and a.get("order"):
+        L.append("🏆 跟單順序（每週自動選）：" + " → ".join(e(x) for x in a["order"]))
     L.append("※ 照計畫做、不臨時加減；成交後記得記錄，月初會出紀律報告")
     return "\n".join(L)
 
@@ -172,15 +244,14 @@ def run(day=None, P=None, send=True, force=False):
         return None
     plan = PL.load_plan()
     holdings = [t for t in PL.load_journal() if not t.get("sell_price")]
-    ai = primary_ai(day)
-    div = day_list("div_picks", day)
-    sig = day_list("signal_picks", day) if plan.get("follow_signal") else []
+    order, auto = follow_order(plan)
+    sources = [(name, source_picks(name, day)) for name in order]
     wl = PL.store_get("watch_log") or {}
     hits = [x for x in wl.get("recent", []) if x.get("date") == day and x.get("sig") in ("below", "above")]
     status = PL.store_get("daily_status") or {}
     if status.get("date") != day:
         status = {}
-    a = build(day, plan, holdings, P, ai=ai, div=div, sig=sig, watch_hits=hits, status=status)
+    a = build(day, plan, holdings, P, watch_hits=hits, status=status, sources=sources, auto=auto)
     msg = compose(a)
     log(msg)
     a["sent"] = bool(send and notify.send(msg, kind="action"))

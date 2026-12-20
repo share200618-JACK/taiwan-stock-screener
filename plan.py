@@ -19,11 +19,13 @@ SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 SITE = os.environ.get("SITE_URL", "https://taiwan-stock-screener-783z.onrender.com")
 CACHE = os.environ.get("AI2_CACHE", "ai2_cache")
 
-BASIS = ["AI 2.0", "舊 AI", "存股＋營運動能", "買進訊號", "自己判斷"]
+BASIS = ["AI 2.0", "舊 AI", "存股＋營運動能", "買進訊號", "籌碼左側", "凱基台北跟單", "自己判斷"]
 SYSTEMS = BASIS[:-1]
-HOLD = {"AI 2.0": 20, "舊 AI": 20, "存股＋營運動能": 60, "買進訊號": 20}      # 交易日
+HOLD = {"AI 2.0": 20, "舊 AI": 20, "存股＋營運動能": 60, "買進訊號": 20,
+        "籌碼左側": 20, "凱基台北跟單": 5}      # 交易日
+# auto_mode：每週依實際成績自動決定跟哪些系統（mode_arena.py）；關掉就照下面三個勾選
 DEFAULT = {"capital": 1_000_000, "pos_pct": 10.0, "max_pos": 10, "stop_pct": 8.0,
-           "follow_ai": True, "follow_div": True, "follow_signal": False, "tg_mode": "focus"}
+           "follow_ai": True, "follow_div": True, "follow_signal": False, "tg_mode": "focus", "auto_mode": True}
 
 
 def today_tw():
@@ -138,6 +140,10 @@ def basis_of(src):
         return "存股＋營運動能"
     if "訊號" in s:
         return "買進訊號"
+    if "左側" in s:
+        return "籌碼左側"
+    if "凱基" in s or "分點" in s:
+        return "凱基台北跟單"
     return "自己判斷"
 
 

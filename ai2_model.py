@@ -430,6 +430,26 @@ def ensemble_scores(SS):
     return sum(S.rank(axis=1, pct=True) for S in SS) / len(SS)
 
 
+def save_oos_top(E, days, k=10, path=None):
+    """走動式驗證每天前 k 名（每一天都是模型沒看過的資料）→ ai2_cache，給選股模式自動優化（mode_arena.py）比較用"""
+    path = path or os.path.join(CACHE, "ai2_oos_top.json")
+    top = {}
+    for d in days:
+        if d not in E.index:
+            continue
+        s = E.loc[d].dropna()
+        if len(s) >= 50:
+            top[d] = [str(c) for c in s.nlargest(k).index]
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"generated": days[-1] if days else None, "top": top}, f)
+        log(f"走動式驗證名單 {len(top)} 天 → {path}")
+    except OSError as e:
+        log(f"⚠️ 走動式驗證名單存檔失敗：{e}")
+    return top
+
+
 def head_to_head(E, ex, old, days, k=TOP):
     """同一天比：AI 2.0 前 k 名 vs 舊 AI 前 k 名（都隔天開盤買、持有 H_PICK 天，用超額報酬）"""
     rows = []
@@ -478,6 +498,7 @@ def run_weekly(send=True):
     mid = test_days[len(test_days) // 2]
     SS = [walk_forward(days, W, P, uni, X, cfg, LX=LX)[0] for cfg in CONFIGS]
     E = ensemble_scores(SS)
+    save_oos_top(E, test_days)
     fwd, ex = excess(W, P, uni, H_PICK)
     b0050 = forward_0050(W, H_PICK) if "0050" in W["c"].columns else None
     df = evaluate_simple(E, fwd, ex, test_days, H_PICK, TOP, b0050)

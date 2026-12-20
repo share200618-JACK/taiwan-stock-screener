@@ -519,9 +519,9 @@ def _watch_alert_set(code, below, above):
 
 # ── 交易計畫（事先定好的規則）、明天要做的事、每月紀律報告 ──
 _PLAN_KEYS = {"capital": float, "pos_pct": float, "max_pos": int, "stop_pct": float,
-              "follow_ai": bool, "follow_div": bool, "follow_signal": bool, "tg_mode": str}
+              "follow_ai": bool, "follow_div": bool, "follow_signal": bool, "tg_mode": str, "auto_mode": bool}
 _PLAN_DEFAULT = {"capital": 1000000, "pos_pct": 10.0, "max_pos": 10, "stop_pct": 8.0,
-                 "follow_ai": True, "follow_div": True, "follow_signal": False, "tg_mode": "focus"}
+                 "follow_ai": True, "follow_div": True, "follow_signal": False, "tg_mode": "focus", "auto_mode": True}
 
 
 @app.route("/api/trade-plan", methods=["GET"])
@@ -539,7 +539,8 @@ def api_trade_plan_save():
     try:
         for k, typ in _PLAN_KEYS.items():
             if k in b and b[k] is not None and b[k] != "":
-                p[k] = typ(b[k]) if typ is not bool else bool(b[k])
+                p[k] = typ(b[k]) if typ is not bool else (b[k] if isinstance(b[k], bool)
+                                                          else str(b[k]).lower() in ("1", "true", "on", "yes"))
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "格式不對"}), 400
     if not (10000 <= p["capital"] <= 1e10 and 1 <= p["pos_pct"] <= 100 and 1 <= p["max_pos"] <= 50
@@ -551,6 +552,13 @@ def api_trade_plan_save():
 @app.route("/api/action-plan/latest")
 def api_action_plan_latest():
     p = _store_get("action_plan")
+    return jsonify({"ok": bool(p), **(p or {})})
+
+
+@app.route("/api/mode-arena/latest")
+def api_mode_arena_latest():
+    """選股模式自動優化：各模式實際成績排名＋目前自動決定跟哪些系統"""
+    p = _store_get("mode_arena")
     return jsonify({"ok": bool(p), **(p or {})})
 
 

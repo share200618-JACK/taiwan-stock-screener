@@ -9,13 +9,17 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily＝每日名單、weekly＝每週驗證／自動接手、study＝回測研究、data＝只更新資料"
+        description: "daily＝每日名單、weekly＝每週驗證／自動接手＋選股模式自動優化、arena＝AI 2.0 每週驗證＋選股模式自動優化（不發每週摘要）、study＝回測研究、data＝只更新資料"
         required: false
         default: "data"
       days:
         description: "資料天數（交易日）"
         required: false
         default: "650"
+      dry:
+        description: "選股模式自動優化只試跑（1＝不存、不推、不改計畫）"
+        required: false
+        default: ""
 
 concurrency:
   group: ai2-${{ github.event.inputs.mode || ((github.event.schedule == '0 3 * * 6' || github.event.action == 'ai2-weekly') && 'weekly' || 'daily') }}
@@ -40,7 +44,7 @@ jobs:
           key: ai2-cache-${{ github.run_id }}
           restore-keys: ai2-cache-
       - name: 更新全市場每日資料
-        if: ${{ env.MODE != 'daily' }}
+        if: ${{ env.MODE != 'daily' && env.MODE != 'arena' }}
         timeout-minutes: 160
         continue-on-error: true
         env:
@@ -56,7 +60,7 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          AI2_MODE: ${{ env.MODE }}
+          AI2_MODE: ${{ env.MODE == 'arena' && 'weekly' || env.MODE }}
           AI2_DAYS: ${{ github.event.inputs.days || '650' }}
           PYTHONUNBUFFERED: "1"
         run: python ai2_model.py
@@ -70,6 +74,18 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           PYTHONUNBUFFERED: "1"
         run: python action_plan.py
+      - name: 選股模式自動優化（比較所有系統的實際成績 → 自動決定交易計畫跟誰）
+        if: ${{ (env.MODE == 'weekly' || env.MODE == 'arena') && !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          ARENA_DRY: ${{ github.event.inputs.dry }}
+          PYTHONUNBUFFERED: "1"
+        run: python mode_arena.py
       - name: 每週摘要＋每月紀律報告
         if: ${{ env.MODE == 'weekly' && !cancelled() }}
         continue-on-error: true
