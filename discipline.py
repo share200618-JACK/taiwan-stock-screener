@@ -162,6 +162,42 @@ def compose_monthly(m):
 
 
 # ── 每週摘要 ──────────────────────────────────────────
+def arena_lines(d0):
+    """每週摘要：選股模式自動排名（mode_arena.py 每週六先跑完）"""
+    a = PL.store_get("mode_arena") or {}
+    if not a.get("modes"):
+        return []
+    e = notify.esc
+    dec = a.get("decision") or {}
+    mark = {"eligible": "✅ 合格", "bad": "⛔ 停跟", "watch": "觀察中"}
+    ms = sorted(a["modes"], key=lambda m: (m.get("status") != "eligible",
+                                           -(m["t"] if m.get("t") is not None else -99)))
+    dt = str(a.get("date") or "")
+    L = ["", f"🏆 <b>選股模式排名</b>（每月比全市場多賺{f'，{int(dt[5:7])}/{int(dt[8:10])} 為止' if len(dt) >= 10 else ''}）"]
+    for i, m in enumerate(ms, 1):
+        nm = e(m["name"])
+        if not m.get("picks"):
+            L.append(f"{i}. {nm}：還沒有名單")
+        elif not m.get("done"):
+            L.append(f"{i}. {nm}：持有中 {m['picks']} 筆，還沒結算")
+        elif m.get("m_ex") is None:
+            L.append(f"{i}. {nm}：{m['done']} 筆，資料太少")
+        else:
+            tt = f"t {m['t']}" if m.get("t") is not None else "t —"
+            L.append(f"{i}. {nm} {m['m_ex']:+.2f}%（{tt}，{m['months']} 個月）{mark.get(m.get('status'), '')}")
+    if a.get("auto", True):
+        L.append(f"→ 主力 <b>{e(dec.get('primary') or '無')}</b>｜補名額順序："
+                 + (" → ".join(e(x) for x in dec.get("follow") or []) or "無"))
+    else:
+        L.append("→ 自動選擇已關閉：只排名，計畫照你的勾選")
+    h = a.get("history") or []
+    if h and str(h[0].get("date", "")) >= d0:
+        L.append(f"本週調整：{e(h[0].get('reason', ''))}")
+    elif dec.get("reason"):
+        L.append(f"本週沒換：{e(dec['reason'])}")
+    return L
+
+
 def weekly(day, trades, P, plan):
     e = notify.esc
     d0 = (datetime.strptime(day, "%Y-%m-%d") - timedelta(days=6)).strftime("%Y-%m-%d")
@@ -189,7 +225,10 @@ def weekly(day, trades, P, plan):
         L.append("⏳ 逾期沒賣：" + "、".join(e(x["name"]) for x in c["overdue"][:5]))
     # 系統
     st = PL.store_get("ai2_status") or {}
-    if st:
+    ar = arena_lines(d0)
+    if ar:
+        L += ar
+    elif st:
         h = st.get("h2h") or {}
         L += ["", f"🧠 AI 主力：{'AI 2.0' if st.get('promoted') else '舊 AI'}"
               + (f"｜AI 2.0 同日對比 {h['ex']:+.2f}%（t={h['t']}）" if h.get("days") else "")]
