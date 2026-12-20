@@ -140,6 +140,11 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
 .plan-btn{padding:7px 18px;border-radius:8px;border:none;background:var(--pur);color:#fff;font-size:.8rem;font-weight:600;cursor:pointer;}
 .act-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--bdr);font-size:.76rem;color:var(--txt);}
 .act-row .why{font-size:.66rem;color:var(--muted);}
+.ar-row{padding:7px 0;border-top:1px dashed var(--bdr);font-size:.76rem;color:var(--txt);}
+.ar-row .why{font-size:.66rem;color:var(--muted);margin-top:2px;}
+.ar-pill{display:inline-block;margin-left:6px;padding:0 7px;border-radius:5px;font-size:.62rem;font-weight:600;}
+.ar-ok{background:rgba(39,217,129,.14);color:var(--grn);} .ar-wait{background:rgba(255,255,255,.06);color:var(--muted);}
+.ar-bad{background:rgba(255,77,106,.12);color:var(--red);}
 .act-btn{padding:5px 10px;border-radius:7px;border:1px solid var(--pur);background:rgba(168,85,247,.12);color:#c4a4f7;font-size:.7rem;cursor:pointer;white-space:nowrap;}
 .al-btn{margin-left:4px;padding:1px 8px;border-radius:5px;border:1px solid rgba(240,180,41,.4);background:rgba(240,180,41,.1);
   color:var(--gold);font-size:.64rem;font-weight:600;cursor:pointer;}
@@ -283,6 +288,14 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
     <div id="actionBody" class="plan-sub">載入中…</div>
   </div>
 
+  <!-- 選股模式自動優化：每週依實際成績決定跟哪些系統 -->
+  <div id="arenaBox" class="plan-box" style="display:none;border-color:rgba(240,180,41,.35);">
+    <div class="plan-hd">🏆 選股模式自動排名 <span id="arenaDate" class="plan-sub"></span></div>
+    <div id="arenaHead" class="plan-sub" style="margin-top:6px;line-height:1.6;"></div>
+    <div id="arenaBody"></div>
+    <div id="arenaRule" class="plan-sub" style="margin-top:8px;line-height:1.6;"></div>
+  </div>
+
   <!-- 交易計畫：事先定好規則，交易時只照做 -->
   <div class="plan-box">
     <div class="plan-hd" onclick="togglePlan()" style="cursor:pointer;">⚙️ 交易計畫 <span id="planSummary" class="plan-sub"></span> <span style="float:right;color:var(--muted);">▾</span></div>
@@ -294,6 +307,8 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
         <label>停損（%）<input id="pStop" type="number" step="0.5"></label>
       </div>
       <div class="plan-checks">
+        <label><input type="checkbox" id="pAuto"> 🏆 自動選擇跟哪些系統（每週六依實際成績調整，見上方排名）</label>
+        <div class="plan-sub" style="margin:-2px 0 2px 22px;">打開時下面三個勾選只用在「資料還不夠」的系統；關掉就完全照勾選</div>
         <label><input type="checkbox" id="pAI"> 主力 AI 前 5 名（AI 2.0 接手後自動換）</label>
         <label><input type="checkbox" id="pDiv"> 存股＋營運動能（持有 60 天）</label>
         <label><input type="checkbox" id="pSig"> 改良版買進訊號 <span style="color:var(--red);">（回測沒有優勢）</span></label>
@@ -307,7 +322,7 @@ body{background:var(--bg);color:var(--txt);font-family:'Noto Sans TC',sans-serif
         <button onclick="savePlan()" class="plan-btn">儲存</button>
         <span id="planMsg" class="plan-sub"></span>
       </div>
-      <div class="plan-sub" style="margin-top:8px;line-height:1.6;">每檔金額＝總資金 × 每檔比例，股數可零股。持有天數由系統決定：AI 20 個交易日、存股＋營運動能 60 個交易日；自己判斷的單沒有到期日。</div>
+      <div class="plan-sub" style="margin-top:8px;line-height:1.6;">每檔金額＝總資金 × 每檔比例，股數可零股。持有天數由系統決定：AI、買進訊號、籌碼左側 20 個交易日，存股＋營運動能 60 個交易日，凱基台北跟單 5 個交易日；自己判斷的單沒有到期日。</div>
     </div>
   </div>
 
@@ -1056,8 +1071,8 @@ function showToast(msg) {
 // ═══════════════════════════════════════════
 // 交易日誌
 // ═══════════════════════════════════════════
-const SOURCES = ['AI 2.0','舊 AI','存股＋營運動能','買進訊號','自己判斷'];
-const HOLD = {'AI 2.0': 20, '舊 AI': 20, '存股＋營運動能': 60, '買進訊號': 20};
+const SOURCES = ['AI 2.0','舊 AI','存股＋營運動能','買進訊號','籌碼左側','凱基台北跟單','自己判斷'];
+const HOLD = {'AI 2.0': 20, '舊 AI': 20, '存股＋營運動能': 60, '買進訊號': 20, '籌碼左側': 20, '凱基台北跟單': 5};
 function basisOf(src) {
   src = (src || '').trim();
   if (SOURCES.includes(src)) return src;
@@ -1065,6 +1080,8 @@ function basisOf(src) {
   if (src.includes('AI') || src.includes('推薦')) return '舊 AI';
   if (src.includes('存股')) return '存股＋營運動能';
   if (src.includes('訊號')) return '買進訊號';
+  if (src.includes('左側')) return '籌碼左側';
+  if (src.includes('凱基') || src.includes('分點')) return '凱基台北跟單';
   return '自己判斷';
 }
 function fmtShares(n) {
@@ -1087,6 +1104,7 @@ async function loadPlan() {
     const set = (id, v) => { const el = document.getElementById(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; };
     set('pCapital', _plan.capital); set('pPct', _plan.pos_pct); set('pMax', _plan.max_pos); set('pStop', _plan.stop_pct);
     set('pAI', _plan.follow_ai); set('pDiv', _plan.follow_div); set('pSig', _plan.follow_signal); set('pTg', _plan.tg_mode);
+    set('pAuto', _plan.auto_mode !== false);
     document.getElementById('planSummary').textContent =
       `資金 ${Math.round(_plan.capital).toLocaleString()}｜每檔 ${_plan.pos_pct}%｜最多 ${_plan.max_pos} 檔｜停損 ${_plan.stop_pct}%`;
   } catch (e) {}
@@ -1094,7 +1112,8 @@ async function loadPlan() {
 async function savePlan() {
   const g = id => document.getElementById(id);
   const body = {capital: +g('pCapital').value, pos_pct: +g('pPct').value, max_pos: +g('pMax').value, stop_pct: +g('pStop').value,
-                follow_ai: g('pAI').checked, follow_div: g('pDiv').checked, follow_signal: g('pSig').checked, tg_mode: g('pTg').value};
+                follow_ai: g('pAI').checked, follow_div: g('pDiv').checked, follow_signal: g('pSig').checked, tg_mode: g('pTg').value,
+                auto_mode: g('pAuto').checked};
   const msg = g('planMsg');
   try {
     const d = await (await fetch(`${API}/api/trade-plan`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
@@ -1125,6 +1144,31 @@ async function loadAction() {
     if ((a.failed || []).length) h += `<div class="why" style="color:var(--gold);margin-top:6px;">⚠️ 排程有步驟失敗：${_e(a.failed.join('、'))}</div>`;
     body.innerHTML = h;
   } catch (e) { body.textContent = '載入失敗'; }
+}
+async function loadArena() {
+  try {
+    const a = await (await fetch(`${API}/api/mode-arena/latest`)).json();
+    if (!a.ok || !a.modes) return;
+    document.getElementById('arenaBox').style.display = 'block';
+    document.getElementById('arenaDate').textContent = `依 ${a.date.slice(5).replace('-', '/')} 為止的實際成績`;
+    const d = a.decision || {};
+    const order = (d.follow || []).map(_e).join(' → ') || '無';
+    document.getElementById('arenaHead').innerHTML = (a.auto
+      ? `主力 <b style="color:var(--gold);">${_e(d.primary || '無')}</b>｜明天照這個順序補名額：${order}`
+      : `<span style="color:var(--gold);">自動選擇已關閉</span>：下面只是排名，計畫照你的勾選`) +
+      `<br>${_e(d.reason || '')}`;
+    const sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v;
+    const rows = [...a.modes].sort((x, y) => (y.status === 'eligible') - (x.status === 'eligible') || (y.t ?? -99) - (x.t ?? -99));
+    document.getElementById('arenaBody').innerHTML = rows.map(m => {
+      const pill = m.status === 'eligible' ? '<span class="ar-pill ar-ok">合格</span>'
+                 : m.status === 'bad' ? '<span class="ar-pill ar-bad">停跟</span>' : '<span class="ar-pill ar-wait">觀察中</span>';
+      const main = m.months ? `每月比全市場 <b>${sg(m.m_ex)}%</b>（t ${m.t ?? '—'}）｜比 0050 ${sg(m.m_b)}%/月` : '還沒有完整的月份';
+      const sub = m.done ? `${m.months} 個月、${m.done} 筆已結束（持有 ${m.hold} 天）｜勝率 ${m.win}%｜每筆 ${sg(m.avg)}%｜最慘 ${m.worst}%`
+                         : `${m.picks || 0} 筆持有中（持有 ${m.hold} 天）`;
+      return `<div class="ar-row"><b>${_e(m.name)}</b>${pill}<div>${main}</div><div class="why">${sub}<br>${_e(m.why || '')}</div></div>`;
+    }).join('');
+    document.getElementById('arenaRule').textContent = `規則（事先寫死、每週六檢查）：${a.rule || ''}。同一套交易規則：隔天開盤買、停損 ${a.stop_pct ?? 8}%、持有滿天數隔天賣、扣手續費與證交稅。`;
+  } catch (e) {}
 }
 async function loadDiscipline() {
   try {
@@ -1160,7 +1204,7 @@ function switchMainTab(tab) {
   } else {
     jt.style.background = 'var(--pur)'; jt.style.color = '#fff';
     wt.style.background = 'var(--bg2)'; wt.style.color = 'var(--muted)';
-    loadJournal(); loadPlan(); loadAction(); loadDiscipline();
+    loadJournal(); loadPlan(); loadAction(); loadArena(); loadDiscipline();
   }
 }
 
