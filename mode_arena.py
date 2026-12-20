@@ -63,7 +63,8 @@ MODES = [   # (代號, 名稱＝交易紀錄的「依據」, 每天取前幾名�
 ]
 AI_NAMES = {"AI 2.0", "舊 AI"}
 RULE = (f"合格＝≥{MIN_MONTHS} 個月、≥{MIN_PICKS} 筆、每月超額 t ≥ {MIN_T:g}、前後兩半都賺；"
-        f"主力要被同月份配對贏（t ≥ {MIN_T:g}、前後兩半都贏）才換，兩次至少隔 {COOLDOWN} 個交易日；"
+        f"主力要被同月份配對贏（t ≥ {MIN_T:g}、前後兩半都贏）才換（都還沒證明時，配對穩定贏的也可以換），"
+        f"兩次至少隔 {COOLDOWN} 個交易日；"
         f"t ≤ −{MIN_T:g} 自動停跟；樣本不足的照你原本的設定")
 
 
@@ -361,7 +362,23 @@ def decide(summ, prev, plan, legacy_ai, day, days):
             reason = f"維持 {inc}：合格（每月超額 {cur['m_ex']:+.2f}%、t={cur['t']}），沒有模式穩定贏它"
     else:
         why = cur["why"] if cur else "沒有紀錄"
-        if elig and not cooling:
+        rel = None
+        if cur and not elig:
+            for ch in sorted(summ, key=lambda s: -(s["t"] or -99)):
+                if ch["name"] == inc or ch["status"] == "bad" or (ch["m_ex"] or 0) <= 0:
+                    continue
+                pr = paired(ch, cur)
+                if (pr and pr["n"] >= MIN_MONTHS and (pr["mean"] or 0) > 0 and (pr["t"] or 0) >= MIN_T
+                        and (pr["h1"] or 0) > 0 and (pr["h2"] or 0) > 0):
+                    rel = (ch, pr)
+                    break
+        if rel and not cooling:
+            primary, switched = rel[0]["name"], True
+            reason = (f"兩個都還沒證明能穩定贏大盤，但 {primary} 同月份配對穩定贏 {inc}（每月多 {rel[1]['mean']:+.2f}%、"
+                      f"t={rel[1]['t']}、前後兩半都贏）→ 改跟比較好的")
+        elif rel:
+            reason = f"{rel[0]['name']} 比 {inc} 好，但距上次換主力未滿 {COOLDOWN} 個交易日，之後再評估"
+        elif elig and not cooling:
             primary, switched = elig[0]["name"], True
             reason = (f"{inc or '原本的設定'} 還沒證明有優勢（{why}）；{primary} 是"
                       f"{'唯一' if len(elig) == 1 else '最強的'}合格模式（每月超額 {elig[0]['m_ex']:+.2f}%、"
@@ -410,8 +427,10 @@ def _public(s):
     return {k: v for k, v in s.items() if not k.startswith("_")}
 
 
-def run(send=True, store=True, picks=None, prices=None):
+def run(send=True, store=True, picks=None, prices=None, stop_override=None):
     plan = PL.load_plan()
+    if stop_override is not None:
+        plan = {**plan, "stop_pct": stop_override if stop_override > 0 else 100}   # 0＝不設停損
     auto = bool(plan.get("auto_mode", True))
     picks = picks if picks is not None else load_picks()
     codes = {c for m in picks.values() for cs in m.values() for c in cs}
@@ -437,6 +456,16 @@ def run(send=True, store=True, picks=None, prices=None):
     st = PL.store_get("ai2_status") or {}
     legacy_ai = "AI 2.0" if st.get("promoted") else "舊 AI"
     dec = decide(summ, prev, plan, legacy_ai, days[-1], days)
+    inc = prev.get("primary") if "primary" in prev else (dec["legacy"][0] if dec["legacy"] else None)
+    by = {s["name"]: s for s in summ}
+    pairs = {}
+    for s in summ:
+        if inc in by and s["name"] != inc:
+            pr = paired(s, by[inc])
+            if pr:
+                pairs[s["name"]] = pr
+                log(f"同月份配對 {s['name']} vs {inc}：每月 {pr['mean']:+.2f}%（t={pr['t']}，{pr['n']} 個月，"
+                    f"前半 {pr['h1']}／後半 {pr['h2']}）")
     old_primary = prev["primary"] if "primary" in prev else (dec["legacy"][0] if dec["legacy"] else None)
     old_follow = prev.get("follow") if "follow" in prev else dec["legacy"]
     changed = dec["primary"] != old_primary or dec["follow"] != old_follow
@@ -446,7 +475,7 @@ def run(send=True, store=True, picks=None, prices=None):
                  "applied": auto}] + hist
     pay = {"date": days[-1], "generated": (datetime.utcnow() + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M"),
            "auto": auto, "modes": [_public(s) for s in summ], "decision": dec, "changed": changed,
-           "history": hist[:20], "rule": RULE, "stop_pct": stop * 100}
+           "history": hist[:20], "rule": RULE, "stop_pct": stop * 100, "pairs": pairs, "vs": inc}
     log(f"結論：主力 {dec['primary']}｜跟 {' → '.join(dec['follow']) or '無'}｜{dec['reason']}"
         f"{'' if auto else '（自動選擇關閉：只排名，不改計畫）'}")
     if store:
@@ -458,7 +487,15 @@ def run(send=True, store=True, picks=None, prices=None):
 
 if __name__ == "__main__":
     dry = os.environ.get("ARENA_DRY") == "1"          # 只看結果：不存、不推、不改計畫
-    if dry:
-        log("（試跑：不存檔、不推播）")
-    run(send=not dry, store=not dry)
+    stops = [x for x in os.environ.get("ARENA_STOP", "").split(",") if x.strip()]
+    if stops:                                          # 研究：不同停損各試跑一次
+        pk = load_picks()
+        pr = load_prices({c for m in pk.values() for cs in m.values() for c in cs})
+        for x in stops:
+            log(f"\n===== 停損 {x}%（0＝不設）試跑 =====")
+            run(send=False, store=False, picks=pk, prices=pr, stop_override=float(x))
+    else:
+        if dry:
+            log("（試跑：不存檔、不推播）")
+        run(send=not dry, store=not dry)
     sys.exit(0)
