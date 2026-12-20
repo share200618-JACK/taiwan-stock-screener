@@ -457,5 +457,8 @@ def run(send=True, store=True, picks=None, prices=None):
 
 
 if __name__ == "__main__":
-    run()
+    dry = os.environ.get("ARENA_DRY") == "1"          # 只看結果：不存、不推、不改計畫
+    if dry:
+        log("（試跑：不存檔、不推播）")
+    run(send=not dry, store=not dry)
     sys.exit(0)
