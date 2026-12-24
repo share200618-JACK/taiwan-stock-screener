@@ -1,0 +1,40 @@
+name: 美股晨報（每天早上推播前一晚美股盤勢＋新聞重點）
+
+on:
+  repository_dispatch:
+    types: [us-market]          # 準時觸發：台灣時間週二～週六 07:15（Claude 排程）
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "同一個交易日已經推過也再推一次（1＝是）"
+        required: false
+        default: ""
+  schedule:
+    - cron: "40 23 * * 1-5"     # 備援：台灣時間週二～週六 07:40（GitHub 排程常延遲；已推過就自動跳過）
+
+concurrency:
+  group: us-market
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: 美股晨報
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          US_FORCE: ${{ github.event.inputs.force }}
+          PYTHONUNBUFFERED: "1"
+        run: python us_market.py
